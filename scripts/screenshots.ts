@@ -1,0 +1,109 @@
+/**
+ * Capture screenshots of MIDAS against an isolated, synthetic-only data directory.
+ *   node scripts/screenshots.ts [outDir] [--only=city,ledger] [--mobile]
+ * Never touches ~/.midas. Uses the Playwright Chromium already installed for tests.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, type Page } from '@playwright/test';
+
+const args = process.argv.slice(2);
+const out = resolve(args.find((a) => !a.startsWith('--')) ?? 'docs/screenshots');
+const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const port = 4791;
+const base = `http://127.0.0.1:${port}`;
+const data = mkdtempSync(join(tmpdir(), 'midas-shots-'));
+mkdirSync(out, { recursive: true });
+
+const server = spawn(process.execPath, ['src/server/main.ts'], {
+  env: { ...process.env, MIDAS_DATA_DIR: data, MIDAS_PORT: String(port), MIDAS_SETUP_CODE: 'SHOTS-0000' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+
+async function waitUp() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await fetch(`${base}/api/health`);
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not start');
+}
+
+async function settle(page: Page, ms = 900) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(ms);
+}
+
+const want = (n: string) => !only || only.includes(n);
+
+try {
+  await waitUp();
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1512, height: 900 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+  page.on('console', (m) => m.type() === 'error' && console.error('[console]', m.text()));
+  await page.goto(`${base}/?setup=SHOTS-0000`);
+  if (want('auth')) {
+    await settle(page, 1200);
+    await page.screenshot({ path: join(out, 'onboarding.png') });
+  }
+  await page.getByTestId('setup-name').fill('Demo Owner');
+  await page.getByTestId('passphrase').fill('synthetic showcase only');
+  await page.getByTestId('passphrase2').fill('synthetic showcase only');
+  await page.getByTestId('auth-submit').click();
+  await page.getByTestId('city-canvas').waitFor();
+  await settle(page, 1500);
+  if (want('city')) await page.screenshot({ path: join(out, 'city.png') });
+  if (want('journey')) {
+    await page.getByTestId('composer-amount').fill('1240.00');
+    await page.getByTestId('composer-desc').fill('Dinner — Neon Noodle Bar');
+    await page.getByTestId('composer-submit').click();
+    await page.waitForTimeout(1400);
+    await page.screenshot({ path: join(out, 'journey.png') });
+    await page.waitForTimeout(3500);
+  }
+  for (const [name, path] of [
+    ['ledger', '/ledger'],
+    ['budgets', '/budgets'],
+    ['goals', '/goals'],
+    ['forecasts', '/forecasts'],
+    ['portfolio', '/portfolio'],
+    ['council', '/council'],
+    ['reports', '/reports'],
+    ['import', '/import'],
+    ['settings', '/settings'],
+  ] as const) {
+    if (!want(name)) continue;
+    await page.goto(base + path);
+    await settle(page);
+    await page.screenshot({ path: join(out, `${name}.png`), fullPage: true });
+  }
+  if (want('entry')) {
+    await page.goto(`${base}/ledger`);
+    await settle(page);
+    await page.locator('tr.clickable').first().click();
+    await settle(page, 600);
+    await page.screenshot({ path: join(out, 'entry.png') });
+  }
+  if (want('mobile')) {
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });
+    const mp = await m.newPage();
+    await mp.goto(base + '/');
+    await settle(mp, 1500);
+    await mp.screenshot({ path: join(out, 'mobile-city.png') });
+    await mp.goto(base + '/ledger');
+    await settle(mp);
+    await mp.screenshot({ path: join(out, 'mobile-ledger.png') });
+    await m.close();
+  }
+  await browser.close();
+  console.log('screenshots written to', out);
+} finally {
+  server.kill('SIGTERM');
+  rmSync(data, { recursive: true, force: true });
+}

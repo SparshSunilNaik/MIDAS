@@ -19,6 +19,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { todayIn } from '../core/dates.ts';
 import { isSupportedCurrency } from '../core/money.ts';
+import { seedDemoReport } from '../ai/council.ts';
 import { seedShowcase, seedStarterChart } from '../db/showcase.ts';
 import { type AppEnv, body, type Ctx, errorResponse, HttpError, rateLimit } from './http.ts';
 import { registerExtraRoutes } from './routes-extra.ts';
@@ -47,7 +48,10 @@ export function ensureShowcase(system: SystemStore, today: string) {
     system.registerSpace({ id: SHOWCASE_ID, name: 'Aurelia Showcase', kind: 'showcase', baseCurrency: 'INR' });
   }
   const space = system.openSpace(SHOWCASE_ID);
-  if (space.listEntries({ limit: 1 }).total === 0) seedShowcase(space, today);
+  if (space.listEntries({ limit: 1 }).total === 0) {
+    seedShowcase(space, today);
+    seedDemoReport(space, today);
+  }
   return space;
 }
 

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "midas": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["src/mcp/main.ts"],
+      "env": {
+        "MIDAS_SPACE": "showcase"
+      }
+    }
+  }
+}

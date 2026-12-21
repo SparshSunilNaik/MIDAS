@@ -32,6 +32,7 @@ const LEDGER_STATUS: Record<string, number> = {
   idempotency_conflict: 409,
   already_reversed: 409,
   duplicate_account: 409,
+  already_decided: 409,
 };
 
 export function errorResponse(err: unknown): { status: number; body: { error: { code: string; message: string; issues?: unknown } } } {

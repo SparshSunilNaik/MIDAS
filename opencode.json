@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "midas": {
+        "type": "local",
+        "command": ["node", "src/mcp/main.ts"],
+        "environment": { "MIDAS_SPACE": "showcase" }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Project-scoped Codex config for MIDAS. Codex only loads this file when you have marked this
+# repository as TRUSTED in Codex. It adds the MIDAS MCP server; it does not change your global
+# ~/.codex/config.toml, model, provider or login.
+[mcp_servers.midas]
+command = "node"
+args = ["src/mcp/main.ts"]
+env = { MIDAS_SPACE = "showcase" }
+startup_timeout_sec = 20
+tool_timeout_sec = 60
