@@ -282,7 +282,7 @@ export function PortfolioPage() {
 function HoldingRows({ h, open, onToggle, onChanged }: { h: Holding; open: boolean; onToggle: () => void; onChanged: () => void }) {
   return (
     <>
-      <tr className={`clickable ${h.archived ? 'reversed' : ''}`} onClick={onToggle} aria-expanded={open}>
+      <tr className={`clickable ${h.archived ? 'reversed' : ''}`} onClick={onToggle}>
         <td>
           <button type="button" className="pf-name" onClick={(e) => {
               e.stopPropagation();

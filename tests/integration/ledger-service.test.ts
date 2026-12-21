@@ -165,3 +165,26 @@ describe('queries', () => {
     expect(space.entry(r.entry.id)!.lines.find((l) => l.id === line.id)!.reconciliation).toBe('reconciled');
   });
 });
+
+describe('restart durability', () => {
+  it('entries, events and idempotency keys survive a restart; a post-restart retry does not repost', async () => {
+    const { openSpace } = await import('../../src/db/index.ts');
+    const op = { type: 'expense' as const, date: d, description: 'Before restart', amount: 7_700, accountId: c.bank.id, categoryId: c.food.id };
+    const first = space.postOperation(op, { idempotencyKey: 'restart-key-1' });
+    const path = space.path;
+    space.close();
+    const reopened = openSpace(path);
+    try {
+      expect(reopened.entry(first.entry.id)?.gross).toBe(7_700);
+      expect(reopened.events().map((e) => e.id)).toContain(first.event!.id);
+      const retry = reopened.postOperation(op, { idempotencyKey: 'restart-key-1' });
+      expect(retry.replayed).toBe(true);
+      expect(retry.entry.id).toBe(first.entry.id);
+      expect(reopened.listEntries().total).toBe(1);
+      expect(reopened.verifyIntegrity().ok).toBe(true);
+    } finally {
+      reopened.close();
+      space = openSpace(path); // let afterEach clean up normally
+    }
+  });
+});

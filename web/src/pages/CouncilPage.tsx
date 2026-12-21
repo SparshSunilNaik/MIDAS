@@ -148,7 +148,7 @@ function CommandLine({ label, command }: { label: string; command: string }) {
     <div className="stack" style={{ gap: 4 }}>
       <span className="hint">{label}</span>
       <div className="cmd">
-        <code>{command}</code>
+        <code role="region" aria-label={`Command: ${label}`} tabIndex={0}>{command}</code>
         <button
           type="button"
           className="btn sm"
