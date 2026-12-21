@@ -1,0 +1,39 @@
+# dependencies & builds
+node_modules/
+web/dist/
+dist/
+coverage/
+*.tsbuildinfo
+
+# MIDAS local data — NEVER commit financial databases or exports
+.midas-data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+midas-backup-*.json
+midas-export-*
+exports/
+uploads/
+private/
+
+# test artefacts
+test-results/
+playwright-report/
+blob-report/
+tests/e2e/.tmp/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
