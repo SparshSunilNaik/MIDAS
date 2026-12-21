@@ -176,8 +176,24 @@ export function goalStage(allocated: number, target: number): GoalStage {
   return 'mature';
 }
 
+export const GOAL_THEMES = ['auto', 'shield', 'travel', 'tech', 'home', 'bloom'] as const;
+export type GoalTheme = (typeof GOAL_THEMES)[number];
+
+/** Visual theme for the Savings Garden plot. 'auto' infers one from the goal name. */
+export function resolveGoalTheme(theme: string, name: string): Exclude<GoalTheme, 'auto'> {
+  if (theme !== 'auto' && (GOAL_THEMES as readonly string[]).includes(theme)) return theme as Exclude<GoalTheme, 'auto'>;
+  const n = name.toLowerCase();
+  if (/emergenc|rainy|safety|buffer|cushion/.test(n)) return 'shield';
+  if (/trip|travel|holiday|vacation|flight|kyoto|tour|visit/.test(n)) return 'travel';
+  if (/laptop|phone|computer|camera|tech|gadget|console|pc\b/.test(n)) return 'tech';
+  if (/home|house|flat|apartment|down ?payment|rent deposit/.test(n)) return 'home';
+  return 'bloom';
+}
+
 export interface Goal {
   id: string;
+  theme: GoalTheme;
+  visual: Exclude<GoalTheme, 'auto'>;
   name: string;
   target: number;
   currency: string;
@@ -197,7 +213,7 @@ export interface Goal {
 
 export function createGoal(
   space: Space,
-  input: { name: string; target: number; deadline?: string | null; accountId?: string | null; currency?: string },
+  input: { name: string; target: number; deadline?: string | null; accountId?: string | null; currency?: string; theme?: GoalTheme },
   actor: Actor = 'user',
 ) {
   const name = input.name.trim();
@@ -215,7 +231,7 @@ export function createGoal(
   tx(space.db, () => {
     run(
       space.db,
-      'INSERT INTO goals (id, name, target_minor, currency, deadline, account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO goals (id, name, target_minor, currency, deadline, account_id, created_at, theme) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       id,
       name,
       input.target,
@@ -223,13 +239,14 @@ export function createGoal(
       input.deadline ?? null,
       input.accountId ?? null,
       nowIso(),
+      input.theme && (GOAL_THEMES as readonly string[]).includes(input.theme) ? input.theme : 'auto',
     );
     space.audit(actor, 'goal.created', 'goal', id, { name, target: input.target, currency, deadline: input.deadline ?? null, accountId: input.accountId ?? null });
   });
   return getGoal(space, id)!;
 }
 
-export function updateGoal(space: Space, id: string, patch: { name?: string; target?: number; deadline?: string | null; archived?: boolean }, actor: Actor = 'user') {
+export function updateGoal(space: Space, id: string, patch: { name?: string; target?: number; deadline?: string | null; archived?: boolean; theme?: GoalTheme }, actor: Actor = 'user') {
   const g = getGoal(space, id);
   if (!g) throw new LedgerError('not_found', 'Goal not found');
   return tx(space.db, () => {
@@ -248,6 +265,10 @@ export function updateGoal(space: Space, id: string, patch: { name?: string; tar
       run(space.db, 'UPDATE goals SET deadline = ? WHERE id = ?', patch.deadline, id);
     }
     if (patch.archived !== undefined) run(space.db, 'UPDATE goals SET archived = ? WHERE id = ?', patch.archived ? 1 : 0, id);
+    if (patch.theme !== undefined) {
+      if (!(GOAL_THEMES as readonly string[]).includes(patch.theme)) throw new LedgerError('invalid_theme', 'Unknown garden theme');
+      run(space.db, 'UPDATE goals SET theme = ? WHERE id = ?', patch.theme, id);
+    }
     space.audit(actor, 'goal.updated', 'goal', id, { patch, before: { name: g.name, target: g.target, deadline: g.deadline } });
     return getGoal(space, id)!;
   });
@@ -335,6 +356,7 @@ export function listGoals(space: Space, includeArchived = false, today = todayIn
     account_id: string | null;
     account_name: string | null;
     archived: number;
+    theme: string;
     created_at: string;
   }>(
     space.db,
@@ -357,6 +379,8 @@ export function listGoals(space: Space, includeArchived = false, today = todayIn
     }
     return {
       id: r.id,
+      theme: (r.theme ?? 'auto') as GoalTheme,
+      visual: resolveGoalTheme(r.theme ?? 'auto', r.name),
       name: r.name,
       target: r.target_minor,
       currency: r.currency,

@@ -20,6 +20,8 @@ import {
   updateRecurring,
 } from '../db/planning.ts';
 import type { Space } from '../db/space.ts';
+import { createTemplate, deleteTemplate, listTemplates, touchTemplate } from '../db/templates.ts';
+import { GOAL_THEMES } from '../db/planning.ts';
 import { type AppEnv, amountFor, body, HttpError, idempotencyKey, query, zAmount, zDate, zId, zMonth, zText } from './http.ts';
 
 function currencyOf(space: Space, accountId: string): string {
@@ -305,15 +307,15 @@ export function registerFinanceRoutes(app: Hono<AppEnv>, ctx: { today: () => str
 
   app.post('/api/goals', async (c) => {
     const space = c.get('space');
-    const b = await body(c, z.object({ name: zText(80).min(1), target: zAmount, deadline: zDate.optional().nullable(), accountId: zId.optional().nullable() }));
+    const b = await body(c, z.object({ name: zText(80).min(1), target: zAmount, deadline: zDate.optional().nullable(), accountId: zId.optional().nullable(), theme: z.enum(GOAL_THEMES).optional() }));
     const currency = b.accountId ? currencyOf(space, b.accountId) : space.baseCurrency;
-    const g = createGoal(space, { name: b.name, target: amountFor(b.target, currency), deadline: b.deadline ?? null, accountId: b.accountId ?? null });
+    const g = createGoal(space, { name: b.name, target: amountFor(b.target, currency), deadline: b.deadline ?? null, accountId: b.accountId ?? null, theme: b.theme });
     return c.json({ goal: g }, 201);
   });
 
   app.patch('/api/goals/:id', async (c) => {
     const space = c.get('space');
-    const b = await body(c, z.object({ name: zText(80).min(1).optional(), target: zAmount.optional(), deadline: zDate.optional().nullable(), archived: z.boolean().optional() }));
+    const b = await body(c, z.object({ name: zText(80).min(1).optional(), target: zAmount.optional(), deadline: zDate.optional().nullable(), archived: z.boolean().optional(), theme: z.enum(GOAL_THEMES).optional() }));
     const g = listGoals(space, true).find((x) => x.id === c.req.param('id'));
     if (!g) throw new HttpError(404, 'not_found', 'Goal not found');
     return c.json({ goal: updateGoal(space, g.id, { ...b, target: b.target ? amountFor(b.target, g.currency) : undefined }) });
@@ -373,6 +375,54 @@ export function registerFinanceRoutes(app: Hono<AppEnv>, ctx: { today: () => str
     if (b.dueDate > today()) throw new HttpError(400, 'not_due', 'This occurrence is not due yet');
     const r = settleOccurrence(space, c.req.param('id'), b.dueDate, b.action);
     return c.json({ status: r.status, entryId: r.entryId, replayed: r.replayed, event: r.result?.event ?? null });
+  });
+
+  // ---------------------------------------------------------------- templates (pre-fill only; never auto-post)
+  app.get('/api/templates', (c) => c.json({ templates: listTemplates(c.get('space')) }));
+
+  app.post('/api/templates', async (c) => {
+    const b = await body(c, z.object({ name: zText(80).min(1), operation: z.record(z.string(), z.union([z.string().max(200), z.number(), z.null()])) }));
+    const allowed = ['type', 'accountId', 'categoryId', 'fromAccountId', 'toAccountId', 'liabilityId', 'interestCategoryId', 'amount', 'description', 'payee'];
+    const op = Object.fromEntries(Object.entries(b.operation).filter(([k]) => allowed.includes(k)));
+    if (!['income', 'expense', 'refund', 'transfer', 'borrow', 'repayment'].includes(String(op.type))) throw new HttpError(400, 'invalid_template', 'Unsupported template type');
+    return c.json({ template: createTemplate(c.get('space'), b.name, op) }, 201);
+  });
+
+  app.post('/api/templates/:id/use', (c) => {
+    touchTemplate(c.get('space'), zId.parse(c.req.param('id')));
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/templates/:id', (c) => c.json(deleteTemplate(c.get('space'), zId.parse(c.req.param('id')))));
+
+  // ---------------------------------------------------------------- per-space city preferences
+  const CityPrefs = z.object({
+    lighting: z.enum(['night', 'day', 'auto', 'cycle']).optional(),
+    weather: z.enum(['clear', 'rain', 'auto']).optional(),
+    ambient: z.boolean().optional(),
+    citizens: z.boolean().optional(),
+  });
+  const readPrefs = (space: Space) => {
+    try {
+      return CityPrefs.parse(JSON.parse(space.getMeta('city_prefs') ?? '{}'));
+    } catch {
+      return {};
+    }
+  };
+  app.get('/api/city', (c) => {
+    const space = c.get('space');
+    return c.json({ cityName: space.getMeta('city_name') ?? c.get('spaceInfo').name, prefs: { lighting: 'night', weather: 'clear', ambient: true, citizens: true, ...readPrefs(space) } });
+  });
+  app.put('/api/city', async (c) => {
+    const space = c.get('space');
+    const b = await body(c, z.object({ cityName: zText(60).min(1).optional(), prefs: CityPrefs.optional() }));
+    if (b.cityName) {
+      space.setMeta('city_name', b.cityName);
+      if (c.get('spaceInfo').kind !== 'showcase') c.get('system').renameSpace(c.get('spaceInfo').id, b.cityName);
+    }
+    if (b.prefs) space.setMeta('city_prefs', JSON.stringify({ ...readPrefs(space), ...b.prefs }));
+    space.audit('user', 'city.preferences', 'space', c.get('spaceInfo').id, b);
+    return c.json({ cityName: space.getMeta('city_name'), prefs: { lighting: 'night', weather: 'clear', ambient: true, citizens: true, ...readPrefs(space) } });
   });
 
   // ---------------------------------------------------------------- reconciliation
