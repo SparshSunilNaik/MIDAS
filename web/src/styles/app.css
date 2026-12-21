@@ -1460,3 +1460,7 @@ html[data-observe='1'] .mobile-nav {
     flex-wrap: wrap;
   }
 }
+.hud-br > .panel {
+  max-height: calc(100vh - var(--nav-h) - 150px);
+  overflow-y: auto;
+}

@@ -2,6 +2,34 @@
 
 All notable changes to MIDAS. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are pre-1.0 milestones; 1.0.0 requires owner review.
 
+## [1.0.0-rc.1] — 2026-12-22 — release candidate (owner review before 1.0.0)
+
+Refinement of the approved v0.9 identity — no redesign. Schema migrates v1 → v2 additively (existing history untouched; verified against genuine v0.9.0 databases and backups).
+
+### Added
+- **Living city:** lighting model with Night (classic default), Day, Local time and Cinematic cycle; rain; sky traffic, twinkles and shooting stars; up to four ambient residents clearly marked as scenery. Preferences are saved per space (`GET/PUT /api/city`).
+- **Courier personalities:** named personas, distinct cargo per courier type, waiting / failure / arrival animations, and celebrations derived only from persisted events (pennant, blossoms, ✓, report, orbit, crates, sealed vault). The courier inspector shows status, route, event, journal link and earlier recorded deliveries.
+- **Observation mode** (`O`, `Esc`) and **privacy mode** (`P`), keyboard-shortcut help (`?`), `/` to search the ledger. A **Go to…** building selector and independently collapsible city panels; the dispatch panel folds while the inspector is open.
+- **Savings Garden themes** (`goals.theme`): protective oak, lantern tree, crystal plant, little house, blossom tree; clickable plots with a goal inspector; over-earmark warnings (`earmarkHealth`).
+- **Refund** operation (reduces category spending; never income), **transaction templates** (pre-fill only), **duplicate as new draft**, recent account/category suggestions, ledger quick date ranges, a welcome checklist for empty spaces.
+- **Static showcase** (`npm run build:showcase`, `preview:showcase`, `test:showcase`): backend-free fictional Aurelia under a GitHub Pages subpath, with a manual, confirmation-gated Pages workflow (not run).
+- **Security:** signed-in sessions list with sign-out of others; passphrase-encrypted backups (scrypt + AES-256-GCM) in Settings and the CLI; owner-only file permissions (0700 dirs, 0600 databases, umask 077); per-space MCP access switch (showcase open, personal spaces refused until enabled); `space_info` MCP tool; `backup.created` events.
+- **AI Council:** distinct portraits per controller, dated verification status (Live-tested / Configured only / Connection verified), privacy rows.
+- Tests: independent financial audit (19), v0.9.0 migration and hostile-backup suite (15), security (23), encrypted backups (6), MCP access (4), celebrations (6), v1 browser features (5); Firefox E2E job in CI; showcase suite (14).
+
+### Fixed
+- Refunds were recorded as income (inflating income and overstating category spending).
+- Forecasts ignored regular non-income/expense cash movements (SIP transfers, loan principal), overstating projected liquid balance; averages were diluted for spaces with short history.
+- Very large sums could crash SQLite aggregation; amounts are now capped at 10^14 minor units per amount (`amount_too_large`).
+- Over-earmarked goals after later spending were invisible.
+- Backups containing `__proto__`/`constructor`/`prototype` keys are rejected.
+- Recurring "due" lists now use each schedule's own time zone.
+- Mobile city zoom regression (phones showed only ~195 world px).
+
+### Changed
+- City rendering caches the composed sky; per-frame cost and idle main-thread time are lower than v0.9 despite the new atmosphere.
+- Plaintext export and backup downloads carry an explicit unencrypted-data warning.
+
 ## [0.9.0] — 2026-12-22 — release candidate
 
 Release-candidate hardening. See [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) for what is done and what is open. Milestones 0.3–0.7 were built continuously in the same session and are recorded here for history; only `v0.1.0` and `v0.9.0` are tagged.

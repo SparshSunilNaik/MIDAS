@@ -20,7 +20,6 @@ import {
   listGoals,
   moveGoal,
   setBudget,
-  settleOccurrence,
 } from '../../src/db/planning.ts';
 import { createHolding, portfolioSummary, recordPrice, recordTrade } from '../../src/db/portfolio.ts';
 import { buildBaseline, runScenario } from '../../src/db/scenarios.ts';

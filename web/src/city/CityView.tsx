@@ -103,6 +103,7 @@ export function CityView({ state, onSelect, selected, describe, prefs: cityPrefs
     }
   }, [selected]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when observation mode toggles
   useEffect(() => {
     // the canvas resizes when observation mode toggles; re-frame the camera
     const id = requestAnimationFrame(() => engineRef.current?.resize());

@@ -10,6 +10,7 @@ import { journeyForEvent } from '../../../src/core/city.ts';
 import { dispatchPending, markSeen } from '../city/bus.ts';
 import { api, ApiError, newRequestKey, postWithRetry } from '../lib/api.ts';
 import { checkAmount, formatMoney, parseAmount } from '../lib/format.ts';
+import { Link } from '../lib/router.tsx';
 import { invalidate, openEntry, toast, useStore } from '../lib/store.ts';
 import type { Account, OpResponse } from '../lib/types.ts';
 import { useApi } from '../lib/useApi.ts';
@@ -238,8 +239,15 @@ export function Composer({ compact = false, initialType, onDone, draft }: { comp
     }
   }
 
-  if (data && accounts.length === 0) {
-    return <p className="muted">Create an account first (Ledger → Accounts) to start recording.</p>;
+  if (data && money.length === 0) {
+    return (
+      <div className="stack" style={{ gap: 8 }}>
+        <p className="muted" style={{ margin: 0 }}>Add the account money comes from or goes into first — a bank account, cash wallet or card.</p>
+        <Link to="/ledger?new=account" className="btn primary sm" style={{ alignSelf: 'flex-start' }} onClick={() => onDone?.()}>
+          + Add an account
+        </Link>
+      </div>
+    );
   }
 
   return (

@@ -59,12 +59,17 @@ try {
   await page.getByTestId('city-canvas').waitFor();
   await settle(page, 1500);
   if (want('city')) await page.screenshot({ path: join(out, 'city.png') });
-  if (want('journey')) {
+  if (want('journey') || want('inspector')) {
     await page.getByTestId('composer-amount').fill('1240.00');
     await page.getByTestId('composer-desc').fill('Dinner — Neon Noodle Bar');
     await page.getByTestId('composer-submit').click();
     await page.waitForTimeout(1400);
     await page.screenshot({ path: join(out, 'journey.png') });
+    if (want('inspector')) {
+      await page.getByTestId('agent-tag').first().click({ force: true });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: join(out, 'courier-inspector.png') });
+    }
     await page.waitForTimeout(3500);
   }
   const city = async () => {
@@ -138,6 +143,26 @@ try {
     await page.locator('tr.clickable').first().click();
     await settle(page, 600);
     await page.screenshot({ path: join(out, 'entry.png') });
+  }
+  if (want('compare')) {
+    await page.goto(base + '/forecasts');
+    await settle(page);
+    await page.getByTestId('compare-tab').click();
+    await page.getByTestId('compare-run').click();
+    await settle(page, 900);
+    await page.screenshot({ path: join(out, 'forecast-compare.png'), fullPage: true });
+  }
+  if (want('empty')) {
+    await page.goto(base + '/settings');
+    await settle(page);
+    await page.getByTestId('space-name').fill('My Finances');
+    await page.getByTestId('space-create').click();
+    await page.waitForURL(/ledger/);
+    await settle(page);
+    await page.screenshot({ path: join(out, 'empty-ledger.png') });
+    await page.goto(base + '/');
+    await settle(page, 1500);
+    await page.screenshot({ path: join(out, 'empty-city.png') });
   }
   if (want('mobile')) {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });

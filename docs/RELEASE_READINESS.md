@@ -1,84 +1,96 @@
-# Release readiness — v0.9.0 release candidate
+# Release readiness — v1.0.0-rc.1
 
-Assessment of the v0.9 acceptance criteria against the code and tests in this repository. **This is not a 1.0 release**; 1.0.0 requires owner review.
+Assessment of the v1.0 release-candidate acceptance criteria against the code and tests in this repository on 2026-12-22. **This is a release candidate, not 1.0.0.** The final tag requires the owner's review.
 
-Legend: ✅ met with evidence · ⚠️ met with caveats · ❌ not met
+Legend: ✅ met with evidence · ⚠️ met with caveats · ❌ not met · ⛔ blocked
 
 ## Financial integrity
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Working double-entry ledger | ✅ | `src/core/ledger.ts`, `src/db/space.ts`; `tests/unit/ledger.test.ts`, `tests/integration/ledger-service.test.ts` |
-| Exact money arithmetic | ✅ | `src/core/money.ts`; `tests/unit/money.test.ts`; property test `tests/unit/ledger.property.test.ts` |
-| Audit and reversal support | ✅ | Immutability triggers in `src/db/schema.ts`; reversal tests; E2E #7 |
-| Tested idempotency | ✅ | Retry, conflict and 4-worker concurrency tests; E2E #6 (double-click, retried key) |
-| Safe import/export | ✅ | `tests/unit/csv.test.ts` (injection, limits), `tests/integration/import-export.test.ts`, E2E #10–11 |
-| Working budgets and goals | ✅ | `tests/integration/planning.test.ts`, E2E #8 |
-| Accurate cash-flow calculations | ✅ | Transfer exclusion and reversal netting tests; E2E #4 checks `monthExpense` |
-| Validated forecast assumptions | ✅ | `tests/unit/forecast.test.ts` (hand-computed), assumptions and formulas returned with every result |
+| No unresolved critical accounting defects | ✅ | Independent audit (`tests/integration/financial-audit.test.ts`, 19 tests, hand-derived values). Five defects found and fixed, none critical: refunds booked as income, forecast ignoring SIP/loan-principal cash movements, diluted forecast averages, missing amount ceiling, invisible over-earmarks ([FINANCIAL_MODELS.md](FINANCIAL_MODELS.md#audit-v10)). |
+| Independent reference calculations agree | ✅ | Audit suite + property test (`ledger.property.test.ts`) + independent 6-month forecast recompute |
+| Journals remain balanced | ✅ | Validation, persisted balance re-check, `verifyIntegrity`, property test |
+| Reversals preserve history | ✅ | Immutability triggers; reversal tests; E2E reversal |
+| Imports are safe | ✅ | CSV limits and injection escaping; idempotent commits; duplicate detection; rollback (unit, integration, E2E) |
+| Idempotency works | ✅ | Retries, double-clicks, 4 concurrent worker connections, restart durability, concurrent recurring settles |
+| Savings are not double-counted | ✅ | Goals are earmarks (no ledger effect); earmarks capped at balance; `earmarkHealth` warns after later spending |
+| Currency separation is correct | ✅ | Single-currency entries; other currencies reported separately (audit tests) |
+| Forecasts remain isolated | ✅ | Scenario runs leave entries unchanged (integration + E2E) |
+| Existing data migrates safely | ✅ | Genuine v0.9.0 databases and backups migrate/restore with every value preserved (`migration-v090.test.ts`, 15 tests); schema v2 is additive |
 
-## Visual experience
+## Visual quality
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Living pixel-art city with original art | ✅ | `web/src/city/*` |
-| Multiple original courier agents | ✅ | 6 agent types in `sprites.ts` |
-| Event-to-courier mapping | ✅ | `journeyForEvent`; unit tests in `ledger.test.ts` |
-| Replayable journeys without reposting | ✅ | E2E #7 (replay leaves entry count unchanged) |
-| City-to-ledger inspection | ✅ | Agent inspector → *Open journal entry*; activity list → entry drawer |
-| Accessibility (automated) | ✅ | axe-core WCAG 2 A/AA scan of all ten pages: no serious/critical violations (`tests/e2e/z-accessibility.spec.ts`); keyboard-operable city overlay buttons, reduced motion, high contrast. Manual screen-reader pass not done ⚠️ |
-| Responsive layout | ✅ | E2E #15 (390 px, no horizontal overflow); mobile screenshots inspected |
-| Visual browser inspection | ⚠️ | Screenshots of every page inspected manually at desktop and mobile sizes; no automated visual-regression baseline |
+| Approved aesthetic preserved | ✅ | Night remains the default; palette, typography, navigation and composition unchanged; screenshots compared with the v0.9.0 baseline |
+| City remains magnificent; animations meaningful | ✅ | Lighting, weather, residents (scenery, labelled); celebrations mapped from event types (`city-celebrations.test.ts`) |
+| Couriers correspond to actual events | ✅ | Pending → confirm/fail flow unchanged; E2E courier tests; residents create no events (E2E) |
+| Observation mode | ✅ | E2E (`O` hides chrome, `Esc` restores) and screenshots |
+| Savings Garden | ✅ | Themed plots from stored progress; goal inspector reachable from controls (E2E) |
+| Responsive layouts | ✅ | Mobile E2E (no horizontal overflow); mobile zoom regression fixed; screenshots inspected |
+| No significant visual regressions | ⚠️ | Manual screenshot review at desktop and mobile; no automated visual-regression baseline |
+| Accessibility | ⚠️ | axe-core WCAG 2 A/AA scan of all ten pages: no serious/critical violations; keyboard shortcuts, labels, reduced motion, high contrast. No manual screen-reader pass. |
 
 ## AI
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Real Ollama adapter | ✅ | `src/ai/ollama.ts`; live test with `qwen3:4b` recorded in [AI_INTEGRATIONS.md](AI_INTEGRATIONS.md) |
-| Project-level Claude Code integration | ⚠️ | `.mcp.json` and slash commands committed and recognised by `claude mcp get midas`; owner approval pending; no live model session |
-| Project-level OpenCode integration | ⚠️ | `opencode.json` and agent; `opencode mcp list` connected; no live model session |
-| Documented Codex integration | ⚠️ | `.codex/config.toml` (trusted projects only); documented `-c` override; no live model session |
-| Bounded finance MCP tools | ✅ | `src/ai/tools.ts`; `tests/integration/mcp.test.ts` |
-| Write proposals requiring approval | ✅ | `src/ai/proposals.ts`; `tests/integration/ai-tools.test.ts` |
-| No unexpected paid inference | ✅ | No paid provider code paths; CLIs never launched (`directExecution: false`, E2E #12) |
+| All four controllers documented | ✅ | [AI_INTEGRATIONS.md](AI_INTEGRATIONS.md) |
+| Configuration vs live-test distinguished | ✅ | Ollama **live-tested** (qwen3:4b, 26.2 s, schema-valid, grounded). Claude Code **configured only**. Codex **configured only**. OpenCode **connection verified**; a live local-model run made **0 tool calls** and is reported as a limitation, not success. Status map in `src/ai/providers.ts`, shown in the Council. |
+| Ollama optional | ✅ | Consent gate (403 until enabled); everything works without it |
+| AI cannot silently modify records | ✅ | Proposals only; approval goes through the ledger engine (`ai-tools.test.ts`) |
+| No unexpected spending | ✅ | No paid provider code paths; CLIs never launched from MIDAS; OpenCode project config pinned to local Ollama |
+| MCP space authorization | ✅ | Only the named space; personal spaces refused until enabled (`mcp-access.test.ts`) |
+
+## Shareability
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Static showcase builds and works without a backend | ✅ | `npm run build:showcase`; `tests/showcase/showcase.spec.ts` (14 tests, Chromium + WebKit) asserts zero `/api` requests under `/MIDAS/` |
+| Fictional transactions and couriers work | ✅ | Demo expense changes net worth by exactly the amount; transfers leave net worth unchanged; refunds reduce spending |
+| No private data included | ✅ | Data generated from the synthetic seed; repo audit passes |
+| Deployment pending owner approval | ✅ | `.github/workflows/pages.yml` is manual-only with a typed confirmation; not run; Pages not enabled |
+
+## Security
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| No known critical/high findings | ✅ | `security.test.ts` (23); `npm audit` 0 vulnerabilities |
+| Authentication works | ✅ | E2E + session tests; session list/revoke; restart persistence |
+| Finance-space isolation | ✅ | One SQLite file per space; per-space preferences; MCP per-space switch |
+| Public-repo privacy audit passes | ✅ | `npm run audit:repo` (also first CI step) |
+| No credentials or private data committed | ✅ | Audit; fixtures and media are synthetic |
 
 ## Engineering
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Functional local server | ✅ | `npm start`; E2E runs the real server |
-| Secure local sessions | ✅ | [SECURITY.md](SECURITY.md); E2E #2 |
-| Synthetic showcase | ✅ | `src/db/showcase.ts`; reset in Settings |
-| Cross-platform setup | ⚠️ | CI unit tests + build on Windows/macOS/Linux; E2E in Chromium (Linux CI, macOS local) and WebKit (macOS local); Firefox blocked locally |
-| Tests and CI | ✅ | 165 Vitest + 16 Playwright (incl. axe-core scan); `.github/workflows/ci.yml` |
-| Backup and restore | ✅ | `tests/integration/backup.test.ts`, E2E #11 |
-| Meaningful docs | ✅ | `docs/` |
-| Public-repo safety audit | ✅ | `npm run audit:repo` (also first step of CI) |
-
-## Quality
-
-| Criterion | Status |
-|---|---|
-| No known critical financial-accounting defects | ✅ none known |
-| No known critical/high security vulnerabilities | ✅ none known for the documented single-user local mode; `npm audit` reported 0 vulnerabilities at install time |
-| No fabricated test results | ✅ counts in [TESTING.md](TESTING.md) come from local runs |
-| No fake accounting confirmations | ✅ success text only after API commit; E2E #5 covers the failure path |
-| No unexplained money discrepancies | ✅ integrity check in Settings and property tests |
+| Tests pass | ✅ | 238 Vitest, 21 E2E (Chromium, WebKit, Firefox-on-CI), 14 showcase |
+| Production build passes | ✅ | `npm run build`, `npm run build:showcase` |
+| Cross-platform CI | ✅ | Linux full + Firefox; Windows, macOS, Node 22 unit + build |
+| Documentation accurate | ✅ | Updated for 1.0.0-rc.1 |
+| Working tree clean | ✅ | At tag time |
 
 ## Open risks and gaps
 
-- Single-user local mode only; there is no hardened multi-user or internet deployment (**Deferred**).
-- Database files and backups are not encrypted at rest.
-- E2E: all 16 tests pass in Chromium (CI + local) and WebKit/Safari engine (local, `MIDAS_E2E_BROWSER=webkit`). Firefox is **Blocked** locally: Playwright's Firefox build failed to launch on the macOS 27.2 build host ("Could not find profile folder"); not yet exercised.
-- Claude Code, Codex and OpenCode were not exercised with live model sessions (deliberately, for billing reasons).
-- Performance was measured on one Apple-silicon machine in headless Chromium.
-- No static, backend-free showcase build (**Deferred**).
-- In-memory rate limits reset on restart. There is no 2FA, and no passphrase recovery.
+- Single-user local mode only; not hardened for internet or multi-user hosting (**Deferred**).
+- Databases are not encrypted at rest (`node:sqlite` has no SQLCipher) — rely on OS disk encryption; backups can be encrypted (**Deferred**: at-rest encryption).
+- Firefox E2E evidence comes from Linux CI only; it is **blocked** locally on macOS 27.2.
+- Claude Code and Codex were not exercised with live model sessions (billing-safety policy). Small local models may not use tools through OpenCode.
+- Performance measured on one Apple-silicon machine in headless Chromium.
+- No manual screen-reader pass; no automated visual-regression baseline.
+- In-memory rate limits reset on restart; no 2FA; no passphrase recovery.
 
-## Owner acceptance steps before 1.0
+## Recommendation
 
-1. Run `npm install && npm start` on your own machine; complete setup; explore the showcase.
-2. Create a personal space, record a few entries, reverse one, import a CSV, make a backup and restore it.
-3. Decide on a license (none is present; see [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
-4. Approve `.mcp.json` in Claude Code, and trust the project in Codex if you want those integrations.
-5. Decide whether and how to host anything publicly. The current recommendation is local use only.
+All essential financial-integrity and security criteria pass. **Recommended as v1.0.0-rc.1.** Promote to 1.0.0 after the owner completes the acceptance steps below.
+
+## Owner acceptance steps before 1.0.0
+
+1. Restart MIDAS (`npm start`) — your existing data migrates to schema v2 additively; a pre-upgrade copy of your databases was saved under `~/.midas/backups/pre-1.0.0-rc.1/`.
+2. Explore Aurelia at night, at dusk (Atmosphere → Cinematic cycle) and in observation mode (`O`); try privacy mode (`P`).
+3. Create a personal space, add accounts, record an expense, a refund and a transfer; reverse one; set a budget; plant a goal; download an **encrypted** backup and restore it.
+4. Preview the static showcase: `npm run build:showcase && npm run preview:showcase`, then decide whether to publish it (see [SHOWCASE.md](SHOWCASE.md)).
+5. Approve `.mcp.json` in Claude Code and trust the project in Codex if you want those integrations; enable MCP access per space in Settings.
+6. Decide on a license (none is present).

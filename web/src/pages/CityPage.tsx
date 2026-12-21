@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { AGENT_LABEL, DISTRICT_LABEL, type District, journeyForEvent } from '../../../src/core/city.ts';
+import { DISTRICT_LABEL, type District, journeyForEvent } from '../../../src/core/city.ts';
 import { onEvent, playEvent } from '../city/bus.ts';
 import { type CityPrefs, CityView, followAgent, getCity } from '../city/CityView.tsx';
 import type { Selection } from '../city/engine.ts';
@@ -42,14 +42,17 @@ export function CityPage() {
   const prefs = useStore((s) => s.prefs);
   const observe = useStore((s) => s.observe);
   const cityPrefs = { ...DEFAULT_PREFS, ...(cityData?.prefs ?? {}) };
+  // while the inspector is open, the dispatch panel folds away so the two never overlap
+  const inspecting = tab === 'inspect' && !!selected && !prefs.activityCollapsed;
+  const composerFolded = prefs.composerCollapsed || inspecting;
 
   useEffect(() => onEvent((e) => setLive((l) => [e, ...l.filter((x) => x.id !== e.id)].slice(0, 30))), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open the inspector on new selections only
   useEffect(() => {
     if (selected) {
       setTab('inspect');
       if (prefs.activityCollapsed) setPrefs({ activityCollapsed: false });
     }
-    // biome-ignore lint/correctness/useExhaustiveDependencies: open the inspector on new selections only
   }, [selected]);
   useEffect(() => () => setObserve(false), []);
 
@@ -168,21 +171,32 @@ export function CityPage() {
         )}
         {!observe && (
           <div className="hud hud-tr">
-            <div className="panel glass bracket" style={prefs.composerCollapsed ? { padding: '10px 14px' } : undefined}>
-              <div className="panel-head" style={prefs.composerCollapsed ? { margin: 0 } : undefined}>
+            <div className="panel glass bracket" style={composerFolded ? { padding: '10px 14px' } : undefined}>
+              <div className="panel-head" style={composerFolded ? { margin: 0 } : undefined}>
                 <span className="eyebrow">Dispatch a courier</span>
                 <div className="row" style={{ gap: 2 }}>
-                  {!prefs.composerCollapsed && (
+                  {!composerFolded && (
                     <button type="button" className="btn sm ghost" onClick={() => navigate('/ledger')}>
                       Ledger →
                     </button>
                   )}
-                  <button type="button" className="btn sm ghost icon" aria-expanded={!prefs.composerCollapsed} aria-label={prefs.composerCollapsed ? 'Expand courier dispatch' : 'Collapse courier dispatch'} onClick={() => setPrefs({ composerCollapsed: !prefs.composerCollapsed })}>
-                    {prefs.composerCollapsed ? '+' : '–'}
+                  <button
+                    type="button"
+                    className="btn sm ghost icon"
+                    aria-expanded={!composerFolded}
+                    aria-label={composerFolded ? 'Expand courier dispatch' : 'Collapse courier dispatch'}
+                    onClick={() => {
+                      if (composerFolded) {
+                        setPrefs({ composerCollapsed: false });
+                        setTab('activity');
+                      } else setPrefs({ composerCollapsed: true });
+                    }}
+                  >
+                    {composerFolded ? '+' : '–'}
                   </button>
                 </div>
               </div>
-              {!prefs.composerCollapsed && <Composer compact />}
+              {!composerFolded && <Composer compact />}
             </div>
           </div>
         )}
@@ -481,7 +495,7 @@ function AgentInspector({ id, events, head }: { id: string; events: DomainEvent[
   const history = events.filter((e) => journeyForEvent(e)?.agent === a.kind && e.id !== a.eventId).slice(0, 4);
   return (
     <div className="stack" style={{ gap: 8 }} data-testid="agent-inspector">
-      {head(`${p.name}`, `${p.role} · ${AGENT_LABEL[a.kind]}`)}
+      {head(p.name, a.replay ? `${p.role} · replay` : p.role)}
       <p className="faint" style={{ margin: 0, fontSize: 12 }}>
         {p.duty}
       </p>

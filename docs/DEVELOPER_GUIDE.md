@@ -19,6 +19,8 @@ Node.js ≥ 22.18 (CI runs Node 24 on Linux/Windows/macOS, plus Node 22 on Linux
 | `npm run test:e2e` | Playwright end-to-end suite (starts its own isolated server) |
 | `npm run check` | typecheck + lint + test + build |
 | `npm run mcp` | Run the MCP stdio server manually |
+| `npm run build:showcase` / `preview:showcase` / `test:showcase` | Build the static fictional showcase into `web/dist-showcase/`, serve it at http://127.0.0.1:4870/MIDAS/, run its Playwright suite |
+| `MIDAS_E2E_BROWSER=webkit\|firefox npx playwright test` | Run the E2E suite in another engine (one engine per run) |
 | `npm run audit:repo` | Public-repository secret / private-data scan |
 | `npm run midas -- <spaces\|verify\|balances\|backup>` | CLI companion: list spaces, verify integrity, print balances, write a backup |
 
