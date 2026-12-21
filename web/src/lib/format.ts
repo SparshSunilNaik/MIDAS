@@ -55,6 +55,7 @@ export const KIND_LABEL: Record<string, string> = {
   reversal: 'Reversal',
   adjustment: 'Adjustment',
   general: 'Journal',
+  refund: 'Refund',
 };
 
 export const SUBTYPE_LABEL: Record<string, string> = {

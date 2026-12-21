@@ -141,12 +141,14 @@ export function journeyForEvent(e: Pick<DomainEvent, 'type' | 'payload'>): Journ
               ? 'Transfer recorded'
               : p.kind === 'repayment'
                 ? 'Repayment recorded'
-                : p.kind === 'borrow'
+                : p.kind === 'refund'
+                  ? 'Refund recorded'
+                  : p.kind === 'borrow'
                   ? 'Borrowing recorded'
                   : p.kind === 'opening'
                     ? 'Opening balance filed'
                     : 'Entry posted';
-      const parcel = p.kind === 'expense' ? 'coral' : p.kind === 'opening' ? 'blue' : 'gold';
+      const parcel = p.kind === 'expense' ? 'coral' : p.kind === 'opening' ? 'blue' : p.kind === 'refund' ? 'green' : 'gold';
       const agent = p.kind === 'opening' ? 'archivist' : 'courier';
       // An opening balance is filed from the archive (equity) to the account's building.
       if (fromD === toD) return { agent, from: 'archive', to: toD, parcel, label };

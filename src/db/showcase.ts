@@ -46,7 +46,7 @@ const EXPENSE_CATEGORIES = [
   'Gifts & Giving',
   'Loan Interest',
 ];
-const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Interest', 'Refunds'];
+const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Interest'];
 
 /** A sensible empty chart of accounts for a brand-new personal space (no balances). */
 export function seedStarterChart(space: Space) {
@@ -238,7 +238,7 @@ export function seedShowcase(space: Space, today: string): void {
   const finale: Operation[] = [
     { type: 'expense', date: today, description: 'Café Parallax', amount: R(640), accountId: card.id, categoryId: ex.Dining! },
     { type: 'expense', date: today, description: 'Orbit Transit', amount: R(120), accountId: upi.id, categoryId: ex.Transport! },
-    { type: 'income', date: today, description: 'Refund — Atlas Outfitters', amount: R(1_299), accountId: meridian.id, categoryId: inc.Refunds! },
+    { type: 'refund', date: today, description: 'Refund — Atlas Outfitters', amount: R(1_299), accountId: card.id, categoryId: ex.Shopping! },
   ];
   for (const op of finale) space.postOperation(op, { source: 'showcase', actor: 'showcase' });
   // manual portfolio (off-ledger tracker) — fictional instruments, manually entered prices

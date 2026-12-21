@@ -43,6 +43,7 @@ export const ENTRY_KINDS = [
   'reversal',
   'adjustment',
   'general',
+  'refund',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
@@ -162,6 +163,8 @@ export interface OperationBase {
 export type Operation =
   | (OperationBase & { type: 'income'; accountId: string; categoryId: string })
   | (OperationBase & { type: 'expense'; accountId: string; categoryId: string })
+  /** Money returned for an earlier purchase: reduces that category's spending (it is not income). */
+  | (OperationBase & { type: 'refund'; accountId: string; categoryId: string })
   | (OperationBase & { type: 'transfer'; fromAccountId: string; toAccountId: string })
   | (OperationBase & { type: 'borrow'; liabilityId: string; accountId: string })
   | (OperationBase & {
@@ -219,6 +222,19 @@ export function operationToDraft(op: Operation, accounts: ReadonlyMap<string, Ac
         lines: [
           { accountId: op.categoryId, amount: op.amount },
           { accountId: a.id, amount: -op.amount },
+        ],
+      };
+    }
+    case 'refund': {
+      const a = need(accounts.get(op.accountId), ['asset', 'liability'], 'Receiving');
+      need(accounts.get(op.categoryId), ['expense'], 'Refunded expense category');
+      return {
+        ...base,
+        kind: 'refund',
+        currency: a.currency,
+        lines: [
+          { accountId: a.id, amount: op.amount },
+          { accountId: op.categoryId, amount: -op.amount },
         ],
       };
     }

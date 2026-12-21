@@ -39,6 +39,7 @@ const opBase = {
 export const OperationSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('income'), accountId: zId, categoryId: zId, ...opBase }),
   z.object({ type: z.literal('expense'), accountId: zId, categoryId: zId, ...opBase }),
+  z.object({ type: z.literal('refund'), accountId: zId, categoryId: zId, ...opBase }),
   z.object({ type: z.literal('transfer'), fromAccountId: zId, toAccountId: zId, ...opBase }),
   z.object({ type: z.literal('borrow'), liabilityId: zId, accountId: zId, ...opBase }),
   z.object({
@@ -58,6 +59,7 @@ export function toOperation(space: Space, o: z.infer<typeof OperationSchema>): O
   switch (o.type) {
     case 'income':
     case 'expense':
+    case 'refund':
       return { ...base, type: o.type, accountId: o.accountId, categoryId: o.categoryId, amount: amountFor(o.amount, currencyOf(space, o.accountId)) };
     case 'transfer':
       return { ...base, type: 'transfer', fromAccountId: o.fromAccountId, toAccountId: o.toAccountId, amount: amountFor(o.amount, currencyOf(space, o.fromAccountId)) };

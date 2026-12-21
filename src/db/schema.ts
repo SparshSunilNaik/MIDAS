@@ -257,6 +257,17 @@ export const SPACE_MIGRATIONS: string[] = [
     result TEXT
   );
   `,
+  /* v2 — v1.0: additive only; existing rows and posted history are untouched */ `
+  ALTER TABLE goals ADD COLUMN theme TEXT NOT NULL DEFAULT 'auto';
+  CREATE TABLE templates (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    use_count INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
 
 export function migrate(db: Db): void {
