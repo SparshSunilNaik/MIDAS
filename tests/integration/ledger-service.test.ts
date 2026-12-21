@@ -183,8 +183,7 @@ describe('restart durability', () => {
       expect(reopened.listEntries().total).toBe(1);
       expect(reopened.verifyIntegrity().ok).toBe(true);
     } finally {
-      reopened.close();
-      space = openSpace(path); // let afterEach clean up normally
+      reopened.close(); // every handle closed, so Windows can delete the temp dir
     }
   });
 });
