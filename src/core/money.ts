@@ -288,7 +288,7 @@ export function formatDecimal(value: bigint, scale = QTY_SCALE): string {
  * Value of `quantity` units at `unitPrice` (both scaled decimals) in currency minor units,
  * rounded half-even exactly once.
  */
-export function valueOf(quantity: bigint, unitPrice: bigint, code: string, scale = QTY_SCALE): number {
+export function holdingValue(quantity: bigint, unitPrice: bigint, code: string, scale = QTY_SCALE): number {
   const { exponent } = currencyInfo(code);
   // qty * price has scale 2*scale; convert to minor units (scale = exponent)
   const raw = quantity * unitPrice * 10n ** BigInt(exponent);

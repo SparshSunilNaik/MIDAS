@@ -11,7 +11,7 @@ import {
   parseAmount,
   parseDecimal,
   toDecimalString,
-  valueOf,
+  holdingValue,
 } from '../../src/core/money.ts';
 
 describe('parseAmount', () => {
@@ -101,8 +101,8 @@ describe('decimal quantities', () => {
   });
   it('values holdings exactly', () => {
     // 12.5 units at ₹2,431.35 = ₹30,391.875 → half-even → ₹30,391.88
-    expect(valueOf(parseDecimal('12.5'), parseDecimal('2431.35'), 'INR')).toBe(3039188);
+    expect(holdingValue(parseDecimal('12.5'), parseDecimal('2431.35'), 'INR')).toBe(3039188);
     // 3 units at $0.335 = $1.005 → $1.00 (half-even)
-    expect(valueOf(parseDecimal('3'), parseDecimal('0.335'), 'USD')).toBe(100);
+    expect(holdingValue(parseDecimal('3'), parseDecimal('0.335'), 'USD')).toBe(100);
   });
 });

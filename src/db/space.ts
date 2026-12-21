@@ -79,7 +79,7 @@ export interface Entry {
 
 export interface PostResult {
   entry: Entry;
-  event: DomainEvent;
+  event: DomainEvent | null;
   replayed: boolean;
 }
 
@@ -94,6 +94,8 @@ export interface PostOptions {
   eventType?: EventType;
   /** Skip the post-commit hooks (budget alerts). Used by bulk loaders. */
   quiet?: boolean;
+  /** Do not emit a per-entry domain event (bulk imports emit one batch event instead). */
+  silentEvent?: boolean;
 }
 
 export function hashRequest(value: unknown): string {
@@ -429,7 +431,7 @@ export class Space {
           return { id: a.id, name: a.name, type: a.type, subtype: a.subtype };
         };
         const eventType: EventType = draft.reversesId ? 'entry.reversed' : (opts.eventType ?? 'entry.posted');
-        const event = this.emit(eventType, id, {
+        const event = opts.silentEvent ? null : this.emit(eventType, id, {
           kind: draft.kind,
           amount: gross,
           currency: draft.currency,
@@ -447,13 +449,13 @@ export class Space {
           currency: draft.currency,
           reversesId: draft.reversesId ?? null,
           idempotencyKey: opts.idempotencyKey ?? null,
-          eventId: event.id,
+          eventId: event?.id ?? null,
         });
-        return { entryId: id, eventId: event.id };
+        return { entryId: id, eventId: event?.id ?? null };
       }),
     );
     const entry = this.entry(out.result.entryId)!;
-    const event = this.getEvent(out.result.eventId)!;
+    const event = out.result.eventId ? this.getEvent(out.result.eventId) : null;
     const result: PostResult = { entry, event, replayed: out.replayed };
     if (!out.replayed && !opts.quiet) {
       for (const h of this.postHooks) {

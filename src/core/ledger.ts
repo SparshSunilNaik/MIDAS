@@ -131,11 +131,11 @@ export function validateDraft(draft: JournalDraft, accounts: ReadonlyMap<string,
       }
     }
   }
-  let total: number;
+  let total = 0;
   try {
     total = sumMinor(draft.lines.map((l) => l.amount));
   } catch (e) {
-    return fail('overflow', (e as MoneyError).message);
+    fail('overflow', (e as MoneyError).message);
   }
   if (total !== 0) {
     fail('unbalanced', `Entry is unbalanced: debits and credits differ by ${total} minor units`);

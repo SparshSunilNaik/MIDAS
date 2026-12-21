@@ -81,7 +81,7 @@ describe('reversals', () => {
     expect(space.balances().get(c.bank.id)).toBe(0);
     expect(() => space.reverse(r.entry.id, { date: d })).toThrow(/already been reversed/);
     expect(() => space.reverse(rev.entry.id, { date: d })).toThrow(/cannot itself be reversed/);
-    expect(rev.event.type).toBe('entry.reversed');
+    expect(rev.event?.type).toBe('entry.reversed');
     const audit = space.auditLog({ entityId: rev.entry.id });
     expect(audit[0]!.action).toBe('entry.reversed');
   });
