@@ -33,7 +33,11 @@ npm run test:invariants                  # property test + ledger service
 npx vitest run tests/unit/money.test.ts  # one file
 ```
 
-## End-to-end suite (Playwright, Chromium)
+## End-to-end suite (Playwright)
+
+Browsers: Chromium (default, also in CI) and WebKit — run `MIDAS_E2E_BROWSER=webkit npx playwright test` (PowerShell: `$env:MIDAS_E2E_BROWSER="webkit"; npx playwright test`). Local result 2026-12-22: 16/16 in Chromium (≈32 s) and 16/16 in WebKit (≈2.7 min). Firefox (`MIDAS_E2E_BROWSER=firefox`) is wired up but **Blocked** on the macOS 27.2 build host: the Playwright Firefox build exits with "Could not find profile folder" before any test runs.
+
+### Suite contents
 
 `tests/e2e/midas.spec.ts` runs serially against `scripts/e2e-server.ts`, which **wipes `tests/e2e/.tmp/data`** and starts MIDAS on port 4810 with a fixed setup code.
 

@@ -162,7 +162,7 @@ MIDAS is **not** designed to be exposed to the internet or shared by several peo
 | Check | Result (local run) |
 |---|---|
 | Unit + integration (Vitest) | 165 tests in 15 files — includes a property-based test that random operation sequences keep debits = credits and match an independent model, and concurrent writers on separate connections |
-| Browser end-to-end (Playwright) | 16 tests: setup, CSRF/host checks, recording, pending → delivered couriers, failure paths, double-click idempotency, reversal, budgets, goals, scenarios, import + duplicate detection + rollback, backup → restore, AI Council, every page + refresh, reduced motion, mobile, and an axe-core WCAG 2 A/AA scan of all ten pages (no serious or critical violations) |
+| Browser end-to-end (Playwright) | 16 tests, passing in Chromium and WebKit (Safari engine): setup, CSRF/host checks, recording, pending → delivered couriers, failure paths, double-click idempotency, reversal, budgets, goals, scenarios, import + duplicate detection + rollback, backup → restore, AI Council, every page + refresh, reduced motion, mobile, and an axe-core WCAG 2 A/AA scan of all ten pages (no serious or critical violations) |
 | CI | GitHub Actions: Linux (typecheck, lint, tests, build, E2E) plus Windows, macOS and Node 22 (tests + build) |
 | Performance (Apple M4, synthetic) | 50,000 entries: list page 0.2 ms, balances 31 ms, 12-month cash flow 68 ms; city frame ≈ 1.2 ms; paused city ≈ 0.2 % main thread. Method and caveats in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 

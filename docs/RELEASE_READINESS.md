@@ -49,7 +49,7 @@ Legend: ✅ met with evidence · ⚠️ met with caveats · ❌ not met
 | Functional local server | ✅ | `npm start`; E2E runs the real server |
 | Secure local sessions | ✅ | [SECURITY.md](SECURITY.md); E2E #2 |
 | Synthetic showcase | ✅ | `src/db/showcase.ts`; reset in Settings |
-| Cross-platform setup | ⚠️ | CI unit tests + build on Windows/macOS/Linux; E2E on Linux Chromium only |
+| Cross-platform setup | ⚠️ | CI unit tests + build on Windows/macOS/Linux; E2E in Chromium (Linux CI, macOS local) and WebKit (macOS local); Firefox blocked locally |
 | Tests and CI | ✅ | 165 Vitest + 16 Playwright (incl. axe-core scan); `.github/workflows/ci.yml` |
 | Backup and restore | ✅ | `tests/integration/backup.test.ts`, E2E #11 |
 | Meaningful docs | ✅ | `docs/` |
@@ -69,7 +69,7 @@ Legend: ✅ met with evidence · ⚠️ met with caveats · ❌ not met
 
 - Single-user local mode only; there is no hardened multi-user or internet deployment (**Deferred**).
 - Database files and backups are not encrypted at rest.
-- E2E coverage is Chromium only. Firefox and Safari were not exercised automatically.
+- E2E: all 16 tests pass in Chromium (CI + local) and WebKit/Safari engine (local, `MIDAS_E2E_BROWSER=webkit`). Firefox is **Blocked** locally: Playwright's Firefox build failed to launch on the macOS 27.2 build host ("Could not find profile folder"); not yet exercised.
 - Claude Code, Codex and OpenCode were not exercised with live model sessions (deliberately, for billing reasons).
 - Performance was measured on one Apple-silicon machine in headless Chromium.
 - No static, backend-free showcase build (**Deferred**).

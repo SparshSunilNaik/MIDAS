@@ -2,11 +2,15 @@
 
 All notable changes to MIDAS. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are pre-1.0 milestones; 1.0.0 requires owner review.
 
-## [0.9.0-rc.1] — in progress
+## [0.9.0] — 2026-12-22 — release candidate
 
-Release-candidate hardening. See [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) for what is done and what is open.
+Release-candidate hardening. See [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) for what is done and what is open. Milestones 0.3–0.7 were built continuously in the same session and are recorded here for history; only `v0.1.0` and `v0.9.0` are tagged.
 
 ### Added
+- Automated accessibility scan (axe-core, WCAG 2 A/AA) of all ten pages in the Playwright suite; fixes for contrast, a misplaced `aria-expanded` and an unfocusable scroll region.
+- Restart-durability test: entries, events and idempotency keys survive a restart, so a post-restart retry replays instead of reposting.
+- `npm run midas -- spaces | verify | balances | backup` CLI companion.
+- README media regenerated from the synthetic showcase by `scripts/capture-readme.ts`.
 - Performance harness `scripts/benchmark.ts` with measured results in `docs/PERFORMANCE.md`.
 - GitHub Actions CI: a Linux pipeline (audit, typecheck, lint, tests, build, Playwright E2E) plus Windows, macOS and Node 22 unit + build jobs.
 - Public-repository audit (`npm run audit:repo`).

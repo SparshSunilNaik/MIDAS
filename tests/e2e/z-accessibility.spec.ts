@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 test.describe.configure({ mode: 'serial' });
 
 test('no serious or critical axe violations on main pages', async ({ page }) => {
+  test.setTimeout(180_000);
   await page.goto('/');
   // reuse the profile created by midas.spec.ts when run in the same server; otherwise sign in
   if (await page.getByTestId('passphrase').isVisible().catch(() => false)) {

@@ -1,8 +1,8 @@
 {
   "name": "midas",
-  "version": "0.0.0",
+  "version": "0.9.0",
   "private": true,
-  "description": "MIDAS — a personal financial intelligence harness presented as a living pixel-art city.",
+  "description": "MIDAS \u2014 a personal financial intelligence harness presented as a living pixel-art city.",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
