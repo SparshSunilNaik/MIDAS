@@ -202,7 +202,7 @@ export class CityEngine {
   /** Show roughly 800 world px across; never leave more than ~60% extra sky above the world. */
   defaultZoom() {
     const byWidth = Math.round(this.canvas.width / 800);
-    const minForHeight = Math.ceil(this.canvas.height / (WORLD_H * 1.6));
+    const minForHeight = Math.ceil(this.canvas.height / (WORLD_H * 2.2));
     return Math.max(2, Math.min(8, Math.max(byWidth, minForHeight)));
   }
 

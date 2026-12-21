@@ -1132,17 +1132,39 @@ table.ledger td.amt {
     font-size: 34px;
   }
   .city-stage {
-    height: 46vh;
-    min-height: 300px;
+    height: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .city-stage .hud-tl {
+    position: relative;
+    inset: auto;
+    top: 0;
+    left: 0;
+    padding: 18px 16px 230px;
+    max-width: none;
+  }
+  .hud-figures {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .hud-figures .value {
+    font-size: 16px;
+  }
+  .figure .value.xl {
+    font-size: 32px;
+  }
+  .bldg-label {
+    display: none;
+  }
+  .agent-tag .lbl {
+    display: none;
   }
   .hud-tr,
   .hud-br,
   .hud-bl {
     display: none;
-  }
-  .hud-tl {
-    top: 14px;
-    left: 16px;
   }
   .city-title {
     font-size: 34px;

@@ -592,7 +592,7 @@ export function CouncilPage() {
             >
               <Portrait id={c.id} online={c.available} />
               <span className="seat-name">{c.name}</span>
-              <span className="seat-role">{c.available ? '● available' : '○ unavailable'}</span>
+              <span className="seat-role">{c.kind === 'mcp-client' ? (c.installed ? '◆ CLI found · via MCP' : '○ not installed') : c.available ? '● available' : '○ unavailable'}</span>
             </button>
           ))}
           {!controllers.length && (
