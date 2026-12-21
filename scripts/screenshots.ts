@@ -12,7 +12,7 @@ import { chromium, type Page } from '@playwright/test';
 const args = process.argv.slice(2);
 const out = resolve(args.find((a) => !a.startsWith('--')) ?? 'docs/screenshots');
 const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-const port = 4791;
+const port = Number(process.env.SHOT_PORT) || 4700 + Math.floor(Math.random() * 250);
 const base = `http://127.0.0.1:${port}`;
 const data = mkdtempSync(join(tmpdir(), 'midas-shots-'));
 mkdirSync(out, { recursive: true });

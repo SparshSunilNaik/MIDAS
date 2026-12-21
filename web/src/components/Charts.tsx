@@ -30,8 +30,9 @@ function niceScale(min: number, max: number) {
   const step = 10 ** Math.floor(Math.log10(span / 4));
   const err = span / 4 / step;
   const mult = err >= 7.5 ? 10 : err >= 3 ? 5 : err >= 1.5 ? 2 : 1;
-  const s = step * mult;
-  return { lo: Math.floor(min / s) * s, hi: Math.ceil(max / s) * s, step: s };
+  // axis values are money in minor units: never smaller than one minor unit
+  const s = Math.max(1, Math.round(step * mult));
+  return { lo: Math.floor(min / s) * s, hi: Math.max(Math.ceil(max / s) * s, Math.floor(min / s) * s + s), step: s };
 }
 
 export function LineChart({ labels, series, currency, height = 220, band, zeroLine, title, description }: LineProps) {
@@ -98,7 +99,7 @@ export function LineChart({ labels, series, currency, height = 220, band, zeroLi
           </g>
         ))}
         {labels.map((l, i) => (
-          <rect key={`h-${l}-${i}`} x={x(i) - (W - pad.l) / labels.length / 2} y={pad.t} width={(W - pad.l) / labels.length} height={H - pad.t - pad.b} fill="transparent" onMouseEnter={() => setHover(i)} />
+          <rect key={`h-${l}-${i}`} x={x(i) - (W - pad.l) / labels.length / 2} y={pad.t} width={(W - pad.l) / labels.length} height={H - pad.t - pad.b} fill="transparent" role="presentation" onMouseEnter={() => setHover(i)} />
         ))}
         {hover !== null && (
           <g pointerEvents="none">
@@ -177,7 +178,7 @@ export function PairBars({ labels, a, b, currency, height = 200, title }: BarsPr
           const x0 = pad.l + bw * i + bw * 0.18;
           const w = (bw * 0.64) / 2 - 1;
           return (
-            <g key={`b-${l}-${i}`} onMouseEnter={() => setHover(i)} opacity={hover === null || hover === i ? 1 : 0.45}>
+            <g key={`b-${l}-${i}`} role="presentation" onMouseEnter={() => setHover(i)} opacity={hover === null || hover === i ? 1 : 0.45}>
               <rect x={pad.l + bw * i} y={pad.t} width={bw} height={H - pad.t - pad.b} fill="transparent" />
               <rect x={x0} y={y(a.values[i] ?? 0)} width={w} height={Math.max(0, H - pad.b - y(a.values[i] ?? 0))} fill={a.color} rx={1} />
               <rect x={x0 + w + 2} y={y(b.values[i] ?? 0)} width={w} height={Math.max(0, H - pad.b - y(b.values[i] ?? 0))} fill={b.color} rx={1} />

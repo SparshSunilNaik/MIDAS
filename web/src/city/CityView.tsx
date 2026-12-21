@@ -92,7 +92,7 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
         </div>
       )}
       <div className="city-vignette" />
-      <div className="city-overlay" aria-label="City buildings and couriers">
+      <div className="city-overlay" role="group" aria-label="City buildings and couriers">
         {BUILDINGS.map((b) => (
           <button
             key={b.district}
@@ -139,7 +139,7 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
           <button type="button" className="btn sm ghost" aria-pressed={prefs.paused} onClick={() => setPrefs({ paused: !prefs.paused })}>
             {prefs.paused ? '▶ Resume' : '❚❚ Pause'}
           </button>
-          <div className="seg" aria-label="Animation speed">
+          <div className="seg" role="group" aria-label="Animation speed">
             {[0.5, 1, 2, 4].map((s) => (
               <button key={s} type="button" aria-pressed={prefs.speed === s} onClick={() => setPrefs({ speed: s })} style={{ height: 22, padding: '0 7px', fontSize: 11.5 }}>
                 {s}×

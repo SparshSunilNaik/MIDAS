@@ -389,7 +389,7 @@ const ledgerArchive: Building = {
   },
 };
 
-function tree(c: Ctx, cx: number, base: number, stage: GoalStage) {
+export function tree(c: Ctx, cx: number, base: number, stage: GoalStage) {
   const leaf = P.mint;
   const leafLo = P.mintLo;
   const trunk = '#6B4E2E';
@@ -492,7 +492,9 @@ const observatory: Building = {
     r(c, 14, 54, 26, 18, '#0B1020');
     const bars = s.portfolioTrend === 'down' ? [10, 8, 7, 5] : s.portfolioTrend === 'flat' ? [6, 7, 6, 7] : [4, 6, 8, 11];
     const col = s.portfolioTrend === 'down' ? P.coral : s.portfolioTrend === 'none' ? '#2A3557' : P.mint;
-    bars.forEach((b, i) => r(c, 17 + i * 5, 70 - b, 3, b, col));
+    bars.forEach((b, i) => {
+      r(c, 17 + i * 5, 70 - b, 3, b, col);
+    });
     windows(c, 48, 54, 4, 4, 4, 3, 3, 4, 0.45, rng(61), false);
     // entrance
     r(c, 36, H - 16, 14, 16, '#0A0E1A');

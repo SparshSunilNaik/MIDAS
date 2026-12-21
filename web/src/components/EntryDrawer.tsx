@@ -35,7 +35,7 @@ export function EntryDrawer() {
   }, [id, today]);
 
   if (!id) return null;
-  const e = data?.entry;
+  const e = data?.entry?.id === id ? data.entry : undefined;
   const debit = e?.lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0) ?? 0;
   const credit = e?.lines.filter((l) => l.amount < 0).reduce((s, l) => s - l.amount, 0) ?? 0;
 
@@ -208,7 +208,7 @@ export function EntryDrawer() {
                 )}
               </dl>
               <div className="row wrap">
-                {data.events.length > 0 && (
+                {data!.events.length > 0 && (
                   <button type="button" className="btn" onClick={replay}>
                     ▶ Replay courier (visual only)
                   </button>
@@ -249,7 +249,7 @@ export function EntryDrawer() {
                   Audit trail
                 </div>
                 <ol className="stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 8 }}>
-                  {data.audit.map((a) => (
+                  {data!.audit.map((a) => (
                     <li key={a.id} className="row" style={{ alignItems: 'flex-start', fontSize: 12.5 }}>
                       <span className="mono faint" style={{ minWidth: 150 }}>
                         {a.at.replace('T', ' ').slice(0, 19)}
@@ -259,7 +259,7 @@ export function EntryDrawer() {
                       </span>
                     </li>
                   ))}
-                  {data.events.map((ev) => (
+                  {data!.events.map((ev) => (
                     <li key={ev.id} className="row" style={{ alignItems: 'flex-start', fontSize: 12.5 }}>
                       <span className="mono faint" style={{ minWidth: 150 }}>
                         {ev.at.replace('T', ' ').slice(0, 19)}

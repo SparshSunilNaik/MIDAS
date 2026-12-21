@@ -238,10 +238,13 @@ export function unusualTransactions(space: Space, from: string, to: string, curr
     const mid = Math.floor(s.length / 2);
     return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2);
   };
+  // identical amounts that repeat (subscriptions, rent) are routine, not unusual
+  const repeats = new Map<string, number>();
+  for (const r of rows) repeats.set(`${r.account_id}:${r.amt}`, (repeats.get(`${r.account_id}:${r.amt}`) ?? 0) + 1);
   const out: { entryId: string; date: string; description: string; category: string; amount: number; median: number; ratio: number }[] = [];
   for (const r of rows) {
     const xs = byCat.get(r.account_id)!;
-    if (xs.length < 4) continue;
+    if (xs.length < 4 || (repeats.get(`${r.account_id}:${r.amt}`) ?? 0) >= 3) continue;
     const med = median(xs);
     if (med > 0 && r.amt >= med * 3) {
       out.push({ entryId: r.entry_id, date: r.date, description: r.description, category: r.name, amount: r.amt, median: med, ratio: Math.round((r.amt / med) * 10) / 10 });

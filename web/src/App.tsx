@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Component, type ReactNode, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { isSeen, markSeen, playEvent } from './city/bus.ts';
 import { Composer } from './components/Composer.tsx';
 import { EntryDrawer } from './components/EntryDrawer.tsx';
@@ -19,6 +19,31 @@ const CouncilPage = lazy(() => import('./pages/CouncilPage.tsx').then((m) => ({ 
 const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
 const ImportPage = lazy(() => import('./pages/ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+
+class PageBoundary extends Component<{ children: ReactNode; path: string }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(prev: { path: string }) {
+    if (prev.path !== this.props.path && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="page">
+        <span className="eyebrow">Display error</span>
+        <h1 className="page-title" style={{ marginTop: 10 }}>
+          This view could not be <em>drawn</em>.
+        </h1>
+        <p className="page-sub">Your ledger is unaffected — this is a display problem only. {this.state.error.message}</p>
+        <button type="button" className="btn" onClick={() => this.setState({ error: null })}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+}
 
 const NAV = [
   ['/', 'City'],
@@ -159,6 +184,7 @@ export function App() {
     refreshAuth().catch((e) => setBootError((e as Error).message));
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: boot once on mount
   useEffect(() => {
     boot();
     setUnauthorizedHandler(() => {
@@ -168,7 +194,6 @@ export function App() {
       }
     });
     document.documentElement.dataset.contrast = prefs.highContrast ? 'high' : 'normal';
-    // biome-ignore lint/correctness/useExhaustiveDependencies: boot once
   }, []);
 
   useEventPoller(auth.authenticated);
@@ -249,7 +274,9 @@ export function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        <Suspense fallback={<div className="page faint">Loading…</div>}>{page}</Suspense>
+        <PageBoundary path={path}>
+          <Suspense fallback={<div className="page faint">Loading…</div>}>{page}</Suspense>
+        </PageBoundary>
       </main>
       <nav className="mobile-nav" aria-label="Mobile">
         <Link to="/">City</Link>

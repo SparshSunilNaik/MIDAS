@@ -7,6 +7,8 @@ import { addDays, addMonthsToMonth, daysInMonth, fmtDate, monthOf, parseDate } f
 import type { Operation } from '../core/ledger.ts';
 import { mulRatio } from '../core/money.ts';
 import { createGoal, createRecurring, moveGoal, setBudget, settleOccurrence } from './planning.ts';
+import { createHolding, recordPrice, recordTrade } from './portfolio.ts';
+import { createScenario } from './scenarios.ts';
 import type { Space } from './space.ts';
 
 export const SHOWCASE_PERSONA = 'Ada Lumen (fictional)';
@@ -239,5 +241,32 @@ export function seedShowcase(space: Space, today: string): void {
     { type: 'income', date: today, description: 'Refund — Atlas Outfitters', amount: R(1_299), accountId: meridian.id, categoryId: inc.Refunds! },
   ];
   for (const op of finale) space.postOperation(op, { source: 'showcase', actor: 'showcase' });
+  // manual portfolio (off-ledger tracker) — fictional instruments, manually entered prices
+  const holdings: [string, string, string, string, string, number[]][] = [
+    ['Aurelia 50 Index Fund (synthetic)', 'AUR50', 'mutual_fund', '842.315', '142.20', [142.2, 139.8, 146.1, 151.3, 149.0, 155.6, 158.9, 154.2, 161.7, 166.4, 163.9, 169.35]],
+    ['Global Horizons ETF (synthetic)', 'GHZN', 'etf', '120', '612.50', [612.5, 598.1, 630.4, 644.0, 659.8, 641.2, 668.7, 690.1, 702.6, 688.4, 715.2, 731.85]],
+    ['Sovereign Gold Units (synthetic)', 'SGLD', 'gold', '14.5', '6120.00', [6120, 6185, 6240, 6310, 6290, 6402, 6455, 6520, 6610, 6588, 6702, 6815]],
+    ['Treasury Bond Ladder (synthetic)', 'TBL27', 'bond', '35', '1003.40', [1003.4, 1004.1, 1005.0, 1005.6, 1006.3, 1007.1, 1007.6, 1008.4, 1009.0, 1009.9, 1010.4, 1011.2]],
+    ['Nimbus Robotics (synthetic)', 'NMBR', 'equity', '40', '880.00', [880, 845, 812, 790, 805, 776, 760, 742, 768, 731, 719, 704.5]],
+  ];
+  for (const [name, symbol, cls, qty, buyPrice, prices] of holdings) {
+    const h = createHolding(space, { name, symbol, assetClass: cls }, 'showcase');
+    recordTrade(space, h.id, { date: `${addMonthsToMonth(currentMonth, -11)}-06`, side: 'buy', quantity: qty, unitPrice: buyPrice, fees: R(120) }, 'showcase');
+    prices.forEach((p, i) => {
+      const d = `${addMonthsToMonth(currentMonth, -11 + i)}-25`;
+      recordPrice(space, h.id, { date: d > today ? today : d, unitPrice: p.toFixed(2) }, 'showcase');
+    });
+  }
+  const nimbus = space.db.prepare("SELECT id FROM holdings WHERE symbol = 'NMBR'").get() as { id: string };
+  recordTrade(space, nimbus.id, { date: `${addMonthsToMonth(currentMonth, -3)}-12`, side: 'sell', quantity: '10', unitPrice: '768.00', fees: R(40) }, 'showcase');
+
+  // saved what-if scenarios (hypothetical — never touch the ledger)
+  createScenario(space, { name: 'Rent rises 15% from month 4', months: 12, expenseChanges: [{ categoryId: ex.Rent!, changeBp: 1500, fromMonthOffset: 3 }] }, 'showcase');
+  createScenario(space, { name: 'Three-month sabbatical', months: 12, recurringChanges: [{ label: 'No salary during sabbatical', monthlyAmount: -R(153_360), fromMonthOffset: 2, toMonthOffset: 4 }] }, 'showcase');
+  createScenario(
+    space,
+    { name: 'Aggressive loan payoff', months: 24, debtPlans: [{ liabilityId: loan.id, label: 'Education Loan', balance: loanBalance, aprBp: 900, monthlyPayment: R(30_000) }] },
+    'showcase',
+  );
   space.audit('showcase', 'showcase.seeded', 'space', null, { persona: SHOWCASE_PERSONA, today });
 }

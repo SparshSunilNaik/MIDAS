@@ -1,0 +1,94 @@
+/* Investment Observatory */
+.pf-notice {
+  margin-bottom: 18px;
+}
+.pf-summary {
+  margin-bottom: 18px;
+}
+.pf-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px 40px;
+  margin-top: 14px;
+}
+.pf-figures .value {
+  white-space: nowrap;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+  margin-bottom: 18px;
+  align-items: start;
+}
+.pf-allocbar {
+  display: flex;
+  height: 10px;
+  margin-top: 14px;
+  border-radius: 1px;
+  overflow: hidden;
+  gap: 2px;
+  background: rgba(168, 181, 201, 0.08);
+}
+.pf-allocbar i {
+  display: block;
+  height: 100%;
+}
+.pf-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  flex: none;
+}
+.pf-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.pf-panel-cell {
+  background: rgba(6, 9, 18, 0.45);
+  padding: 18px 18px 20px !important;
+}
+.pf-forms {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.pf-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.pf-fields.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pf-create {
+  margin-bottom: 18px;
+}
+.pf-trades {
+  margin-top: 8px;
+}
+
+@media (max-width: 980px) {
+  .pf-grid,
+  .pf-forms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .pf-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-figures .value.xl {
+    font-size: 30px;
+  }
+}

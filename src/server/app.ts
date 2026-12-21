@@ -127,9 +127,9 @@ export function createApp(opts: AppOptions) {
 
   // body size limits (imports / restores are larger)
   app.use('/api/imports/*', bodyLimit({ maxSize: 3 * 1024 * 1024, onError: () => { throw new HttpError(413, 'too_large', 'File too large (max 2 MB)'); } }));
-  app.use('/api/backup/restore', bodyLimit({ maxSize: 60 * 1024 * 1024, onError: () => { throw new HttpError(413, 'too_large', 'Backup too large'); } }));
+  app.use('/api/backup/*', bodyLimit({ maxSize: 60 * 1024 * 1024, onError: () => { throw new HttpError(413, 'too_large', 'Backup too large'); } }));
   app.use('/api/*', async (c, next) => {
-    if (c.req.path.startsWith('/api/imports/') || c.req.path === '/api/backup/restore') return next();
+    if (c.req.path.startsWith('/api/imports/') || c.req.path.startsWith('/api/backup/')) return next();
     return bodyLimit({ maxSize: 256 * 1024, onError: () => { throw new HttpError(413, 'too_large', 'Request too large'); } })(c, next);
   });
 

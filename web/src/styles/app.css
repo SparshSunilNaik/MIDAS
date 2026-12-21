@@ -1215,3 +1215,71 @@ table.ledger td.amt {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------------------------------------------------------------- ledger */
+.acct-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.acct-row:hover {
+  background: rgba(168, 181, 201, 0.06);
+}
+.acct-row.on {
+  background: rgba(232, 193, 118, 0.08);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+.acct-row .num {
+  font-size: 12px;
+  flex: none;
+}
+@media (max-width: 900px) {
+  [data-layout='ledger'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  [data-layout='ledger'] > aside {
+    max-height: 260px;
+    overflow-y: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- budgets & goals */
+.budget-row {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.budget-row:last-child {
+  border-bottom: 0;
+}
+.goal-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.goal-art {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle at 50% 70%, rgba(143, 224, 182, 0.12), transparent 65%), #0a1020;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+@media (max-width: 900px) {
+  [data-layout='budgets'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+table.ledger td.num {
+  white-space: nowrap;
+}

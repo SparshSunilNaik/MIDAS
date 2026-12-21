@@ -12,7 +12,7 @@
  * buffer and blits it with nearest-neighbour scaling. Live journeys run at display rate;
  * the idle city drops to ~12 fps; paused, hidden or reduced-motion cities stop the loop.
  */
-import { type AgentKind, type District, type Journey } from '../../../src/core/city.ts';
+import type { AgentKind, District, Journey } from '../../../src/core/city.ts';
 import { AGENT_ACCENT, buildAgentAtlas, P, PARCEL, type Pose } from './sprites.ts';
 import {
   BASE,
