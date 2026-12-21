@@ -10,7 +10,7 @@
  *
  * Performance: static layers are pre-rendered once; each frame composes a 1024×320 world
  * buffer and blits it with nearest-neighbour scaling. Live journeys run at display rate;
- * the idle city drops to ~12 fps; paused, hidden or reduced-motion cities stop the loop.
+ * the idle city drops to ~8 fps; paused, hidden or reduced-motion cities stop the loop.
  */
 import type { AgentKind, District, Journey } from '../../../src/core/city.ts';
 import { AGENT_ACCENT, buildAgentAtlas, P, PARCEL, type Pose } from './sprites.ts';
@@ -182,7 +182,9 @@ export class CityEngine {
 
   // ------------------------------------------------------------------------- camera
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    // Pixel art needs no retina backing store: render at CSS resolution and let the browser
+    // upscale with image-rendering: pixelated (4× fewer pixels to raster on 2× displays).
+    const dpr = 1;
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
@@ -201,7 +203,7 @@ export class CityEngine {
 
   /** Show roughly 800 world px across; never leave more than ~60% extra sky above the world. */
   defaultZoom() {
-    const byWidth = Math.round(this.canvas.width / 800);
+    const byWidth = Math.round(this.canvas.width / 760);
     const minForHeight = Math.ceil(this.canvas.height / (WORLD_H * 2.2));
     return Math.max(2, Math.min(8, Math.max(byWidth, minForHeight)));
   }
@@ -508,7 +510,7 @@ export class CityEngine {
       this.timer = setTimeout(() => {
         this.timer = null;
         this.raf = requestAnimationFrame(this.tick);
-      }, 1000 / 12);
+      }, 1000 / 8);
     } else if (this.dirty || this.agents.length) {
       // static mode: draw on demand only; keep reduced-motion markers timing out
       this.raf = requestAnimationFrame(this.tick);
@@ -752,8 +754,14 @@ export class CityEngine {
     }
   }
 
+  private lastOverlayKey = '';
+
   private emitOverlay() {
     if (!this.opts.onOverlay) return;
+    // only touch the DOM when something moved (camera, zoom, size or agents)
+    const key = `${this.camX.toFixed(2)}|${this.camY.toFixed(2)}|${this.zoom}|${this.canvas.width}|${this.agents.map((a) => `${a.id}:${a.x.toFixed(1)}:${a.y.toFixed(1)}:${a.carrying}`).join(',')}`;
+    if (key === this.lastOverlayKey) return;
+    this.lastOverlayKey = key;
     const items: OverlayItem[] = [];
     const rect = this.canvas.getBoundingClientRect();
     for (const b of BUILDINGS) {
