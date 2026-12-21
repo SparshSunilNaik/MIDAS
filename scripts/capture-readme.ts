@@ -4,7 +4,7 @@
  * Writes docs/screenshots/*.jpg and docs/media/courier-journey.gif. Requires ffmpeg on PATH for the GIF.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from '@playwright/test';
@@ -64,6 +64,33 @@ try {
   toJpeg(join(raw, 'journey.png'), 'courier-journey');
   await page.waitForTimeout(4000);
 
+  // v1.0 city views
+  await page.goto(base + '/');
+  await page.getByTestId('city-canvas').waitFor();
+  await settle(page, 1500);
+  await page.evaluate("window.__midasCity.setLighting('day')");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(raw, 'city-day.png') });
+  toJpeg(join(raw, 'city-day.png'), 'city-day');
+  await page.evaluate("(() => { const e = window.__midasCity; e.lighting = 'cycle'; e.t = (18.6 - 18) / 24 * 240000; e.kick(); })()");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(raw, 'city-dusk.png') });
+  toJpeg(join(raw, 'city-dusk.png'), 'city-dusk');
+  await page.evaluate("window.__midasCity.setLighting('night')");
+  await page.getByTestId('goto-building').selectOption('savings');
+  await page.waitForTimeout(1200);
+  await page.evaluate("window.__midasCity.select({ kind: 'goal', index: 2 })");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(raw, 'garden.png') });
+  toJpeg(join(raw, 'garden.png'), 'savings-garden');
+  await page.evaluate("window.__midasCity.select(null)");
+  await page.evaluate("window.__midasCity.resetView()");
+  await page.keyboard.press('o');
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(raw, 'observe.png') });
+  toJpeg(join(raw, 'observe.png'), 'observation-mode');
+  await page.keyboard.press('Escape');
+
   const pages: [string, string, boolean][] = [
     ['ledger', '/ledger', false],
     ['budgets', '/budgets', false],
@@ -98,6 +125,24 @@ try {
   await mp.screenshot({ path: join(raw, 'mobile.png') });
   toJpeg(join(raw, 'mobile.png'), 'mobile', 600);
   await m.close();
+
+  // static showcase (requires `npm run build:showcase` beforehand)
+  if (existsSync('web/dist-showcase/index.html')) {
+    const sport = port + 300;
+    const st = spawn(process.execPath, ['scripts/serve-static.ts', 'web/dist-showcase', '--base=/MIDAS/', `--port=${sport}`], { stdio: 'ignore' });
+    try {
+      await new Promise((r) => setTimeout(r, 700));
+      const sc = await browser.newContext({ viewport: { width: 1512, height: 900 }, deviceScaleFactor: 2 });
+      const sp = await sc.newPage();
+      await sp.goto(`http://127.0.0.1:${sport}/MIDAS/`);
+      await settle(sp, 1800);
+      await sp.screenshot({ path: join(raw, 'showcase.png') });
+      toJpeg(join(raw, 'showcase.png'), 'static-showcase');
+      await sc.close();
+    } finally {
+      st.kill();
+    }
+  }
 
   // animated GIF: income courier from the Income Tower to the Treasury (wide shot, 1×)
   const g = await browser.newContext({ viewport: { width: 960, height: 620 }, deviceScaleFactor: 1, storageState: await ctx.storageState() });

@@ -67,6 +67,55 @@ try {
     await page.screenshot({ path: join(out, 'journey.png') });
     await page.waitForTimeout(3500);
   }
+  const city = async () => {
+    await page.goto(base + '/');
+    await page.getByTestId('city-canvas').waitFor();
+    await settle(page, 1200);
+  };
+  const setCity = (expr: string) => page.evaluate(expr);
+  if (want('day')) {
+    await city();
+    await setCity("window.__midasCity.setLighting('day')");
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(out, 'city-day.png') });
+    await setCity("window.__midasCity.setLighting('night')");
+  }
+  if (want('dusk')) {
+    await city();
+    await setCity("(() => { const e = window.__midasCity; e.lighting = 'cycle'; e.t = (18.6 - 18) / 24 * 240000; e.kick(); })()");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(out, 'city-dusk.png') });
+    await setCity("window.__midasCity.setLighting('night')");
+  }
+  if (want('rain')) {
+    await city();
+    await setCity("window.__midasCity.setWeather('rain')");
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(out, 'city-rain.png') });
+    await setCity("window.__midasCity.setWeather('clear')");
+  }
+  if (want('garden')) {
+    await city();
+    await page.getByTestId('goto-building').selectOption('savings');
+    await page.waitForTimeout(1200);
+    await setCity("window.__midasCity.select({ kind: 'goal', index: 2 })");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(out, 'garden.png') });
+  }
+  if (want('observe')) {
+    await city();
+    await page.keyboard.press('o');
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: join(out, 'observe.png') });
+    await page.keyboard.press('Escape');
+  }
+  if (want('privacy')) {
+    await city();
+    await page.keyboard.press('p');
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: join(out, 'privacy.png') });
+    await page.keyboard.press('p');
+  }
   for (const [name, path] of [
     ['ledger', '/ledger'],
     ['budgets', '/budgets'],

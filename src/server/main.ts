@@ -15,6 +15,9 @@ import { runAutoPost } from '../db/planning.ts';
 import { createApp, ensureShowcase } from './app.ts';
 import { SystemStore } from './system.ts';
 
+// new files (databases, WAL/SHM, backups) are created owner-only: 0600 files, 0700 folders
+if (process.platform !== 'win32') process.umask(0o077);
+
 const dataDir = process.env.MIDAS_DATA_DIR || join(homedir(), '.midas');
 const port = Number(process.env.MIDAS_PORT || 4777);
 const host = process.env.MIDAS_HOST || '127.0.0.1';

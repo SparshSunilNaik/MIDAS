@@ -5,7 +5,8 @@
       "src/**",
       "web/src/**",
       "tests/**",
-      "scripts/**"
+      "scripts/**",
+      "web/showcase/**"
     ]
   },
   "formatter": {

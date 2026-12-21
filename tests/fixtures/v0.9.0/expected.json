@@ -1,0 +1,308 @@
+{
+ "generatedBy": "MIDAS v0.9.0 (tag v0.9.0, 2ef0d55)",
+ "today": "2026-12-22",
+ "showcase": {
+  "userVersion": 1,
+  "balances": {
+   "acc_01MAD7WN2D5RCVNHEAFWJH9AYK": 61024700,
+   "acc_01MAD7WN2ESX1CWCBX32T8HNCT": 58295400,
+   "acc_01MAD7WN2ESX1CWCBX32T8HNCV": 869800,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT2": 2205400,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT3": 36000000,
+   "acc_01MAD7WN2GZP344MR0MQBNJWWC": -7600000,
+   "acc_01MAD7WN2FJ58J1935VDDNSFTA": 44800000,
+   "acc_01MAD7WN2FJ58J1935VDDNSFTB": 20422800,
+   "acc_01MAD7WN2FJ58J1935VDDNSFTC": 12932400,
+   "acc_01MAD7WN2FJ58J1935VDDNSFTD": 4918900,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW4": 5941400,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW5": 1353800,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW6": 1276600,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW7": 10909300,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW8": 4815000,
+   "acc_01MAD7WN2GZP344MR0MQBNJWW9": 999800,
+   "acc_01MAD7WN2GZP344MR0MQBNJWWA": 524700,
+   "acc_01MAD7WN2GZP344MR0MQBNJWWB": 5596597,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT6": 205616000,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT7": 27200000,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT8": 1024700,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT9": 129900,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT4": 1219400,
+   "acc_01MAD7WN2FJ58J1935VDDNSFT5": 45296597
+  },
+  "counts": {
+   "accounts": 24,
+   "journal_entries": 580,
+   "journal_lines": 1174,
+   "domain_events": 595,
+   "audit_log": 712,
+   "idempotency": 1,
+   "line_reconciliation": 0,
+   "budgets": 7,
+   "goals": 4,
+   "goal_movements": 12,
+   "recurring": 7,
+   "recurring_runs": 1,
+   "import_batches": 0,
+   "import_rows": 0,
+   "scenarios": 3,
+   "holdings": 5,
+   "holding_trades": 6,
+   "holding_prices": 60,
+   "ai_reports": 1,
+   "ai_proposals": 1,
+   "meta": 4
+  },
+  "budgets": [
+   {
+    "categoryId": "acc_01MAD7WN2FJ58J1935VDDNSFTC",
+    "base": 900000,
+    "carry": 0,
+    "available": 900000,
+    "spent": 731500,
+    "status": "warning"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2FJ58J1935VDDNSFTB",
+    "base": 1600000,
+    "carry": 300800,
+    "available": 1900800,
+    "spent": 906000,
+    "status": "ok"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2FJ58J1935VDDNSFTA",
+    "base": 3200000,
+    "carry": 0,
+    "available": 3200000,
+    "spent": 3200000,
+    "status": "warning"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2GZP344MR0MQBNJWW7",
+    "base": 900000,
+    "carry": 0,
+    "available": 900000,
+    "spent": 176000,
+    "status": "ok"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2GZP344MR0MQBNJWW5",
+    "base": 120000,
+    "carry": 0,
+    "available": 120000,
+    "spent": 96700,
+    "status": "warning"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2FJ58J1935VDDNSFTD",
+    "base": 500000,
+    "carry": 0,
+    "available": 500000,
+    "spent": 156200,
+    "status": "ok"
+   },
+   {
+    "categoryId": "acc_01MAD7WN2GZP344MR0MQBNJWW4",
+    "base": 550000,
+    "carry": 0,
+    "available": 550000,
+    "spent": 356900,
+    "status": "ok"
+   }
+  ],
+  "goals": [
+   {
+    "id": "goal_01MAD7WN70276WV37KPAP7MYB0",
+    "allocated": 32000000,
+    "target": 60000000,
+    "stage": "young"
+   },
+   {
+    "id": "goal_01MAD7WN74J8PZXJXZ85EZ1RNR",
+    "allocated": 7200000,
+    "target": 18000000,
+    "stage": "young"
+   },
+   {
+    "id": "goal_01MAD7WN76NMT2E6G9RTGF7GTV",
+    "allocated": 12800000,
+    "target": 16000000,
+    "stage": "mature"
+   },
+   {
+    "id": "goal_01MAD7WN77FCEM10EY5HRQ6M10",
+    "allocated": 6000000,
+    "target": 250000000,
+    "stage": "seed"
+   }
+  ],
+  "recurring": [
+   {
+    "id": "rec_01MAD7WN79B8QT3CM8VF6K30AC",
+    "nextDue": "2026-12-15",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN79B8QT3CM8VF6K30AB",
+    "nextDue": "2026-12-31",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN783GC73W3XT3BZQZQZ",
+    "nextDue": "2027-01-01",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN783GC73W3XT3BZQZR0",
+    "nextDue": "2027-01-03",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN783GC73W3XT3BZQZR1",
+    "nextDue": "2027-01-05",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN783GC73W3XT3BZQZR2",
+    "nextDue": "2027-01-06",
+    "autoPost": false,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN79B8QT3CM8VF6K30AA",
+    "nextDue": "2027-01-12",
+    "autoPost": false,
+    "active": true
+   }
+  ],
+  "imports": [],
+  "portfolio": {
+   "marketValue": 38581255,
+   "realized": -119000
+  },
+  "lastEventSeq": 595,
+  "integrityOk": true,
+  "meta": {
+   "base_currency": "INR",
+   "city_name": "Aurelia",
+   "persona": "Ada Lumen (fictional)",
+   "showcase": "1"
+  }
+ },
+ "personal": {
+  "userVersion": 1,
+  "balances": {
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01R": 22663370,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01S": 0,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01T": 5000000,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01V": 4000000,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01Y": 12345,
+   "acc_01MAD7WN7YSXDF355Z1YBE5Y42": -7000000,
+   "acc_01MAD7WN7YSXDF355Z1YBE5Y4F": 12345,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF020": 2540630,
+   "acc_01MAD7WN7YSXDF355Z1YBE5Y40": 10000000,
+   "acc_01MAD7WN7YSXDF355Z1YBE5Y41": 600000,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01Z": 36004000,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01W": 0,
+   "acc_01MAD7WN7XRFVZGKBNDX8VF01X": 15800000
+  },
+  "counts": {
+   "accounts": 13,
+   "journal_entries": 34,
+   "journal_lines": 72,
+   "domain_events": 38,
+   "audit_log": 67,
+   "idempotency": 7,
+   "line_reconciliation": 1,
+   "budgets": 2,
+   "goals": 2,
+   "goal_movements": 3,
+   "recurring": 2,
+   "recurring_runs": 1,
+   "import_batches": 2,
+   "import_rows": 3,
+   "scenarios": 1,
+   "holdings": 1,
+   "holding_trades": 2,
+   "holding_prices": 1,
+   "ai_reports": 0,
+   "ai_proposals": 1,
+   "meta": 2
+  },
+  "budgets": [
+   {
+    "categoryId": "acc_01MAD7WN7XRFVZGKBNDX8VF020",
+    "base": 700000,
+    "carry": 135710,
+    "available": 835710,
+    "spent": 644195,
+    "status": "ok"
+   },
+   {
+    "categoryId": "acc_01MAD7WN7YSXDF355Z1YBE5Y40",
+    "base": 2500000,
+    "carry": 0,
+    "available": 2500000,
+    "spent": 2500000,
+    "status": "warning"
+   }
+  ],
+  "goals": [
+   {
+    "id": "goal_01MAD7WN84N6VHW25S4WAYK1PW",
+    "allocated": 3000000,
+    "target": 6000000,
+    "stage": "young"
+   },
+   {
+    "id": "goal_01MAD7WN85039HACJQ56ZVSP0B",
+    "allocated": 800000,
+    "target": 2000000,
+    "stage": "young"
+   }
+  ],
+  "recurring": [
+   {
+    "id": "rec_01MAD7WN86N9YFDBBG285EJRNM",
+    "nextDue": "2026-12-01",
+    "autoPost": true,
+    "active": true
+   },
+   {
+    "id": "rec_01MAD7WN85039HACJQ56ZVSP0J",
+    "nextDue": "2027-01-03",
+    "autoPost": false,
+    "active": true
+   }
+  ],
+  "imports": [
+   {
+    "id": "imp_01MAD7WN888AMF97XN7CWM1GBB",
+    "status": "committed",
+    "posted_count": 2,
+    "duplicate_count": 0
+   },
+   {
+    "id": "imp_01MAD7WN89NQC9G380GFJC3KS6",
+    "status": "rolled_back",
+    "posted_count": 1,
+    "duplicate_count": 0
+   }
+  ],
+  "portfolio": {
+   "marketValue": 872081,
+   "realized": 9601
+  },
+  "lastEventSeq": 38,
+  "integrityOk": true,
+  "meta": {
+   "base_currency": "INR",
+   "city_name": "Fixture City"
+  }
+ }
+}

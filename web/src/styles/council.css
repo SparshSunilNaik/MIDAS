@@ -213,3 +213,9 @@ input[type='file'].input::file-selector-button {
   margin-right: 10px;
   cursor: pointer;
 }
+.seat .seat-verify {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}

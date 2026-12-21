@@ -13,7 +13,7 @@
  * the idle city drops to ~8 fps; paused, hidden or reduced-motion cities stop the loop.
  */
 import type { AgentKind, District, Journey } from '../../../src/core/city.ts';
-import { AGENT_ACCENT, buildAgentAtlas, P, PARCEL, type Pose } from './sprites.ts';
+import { AGENT_ACCENT, buildAgentAtlas, type CitizenKind, P, PARCEL, PARCEL_SHAPE, type Pose } from './sprites.ts';
 import {
   BASE,
   BUILDINGS,
@@ -23,8 +23,13 @@ import {
   LANE_Y,
   paintGround,
   paintLamps,
+  paintCelestial,
   paintSkyline,
-  paintSky,
+  PROMENADE_Y,
+  type LightingMode,
+  type SkyLook,
+  skyAt,
+  gardenPlots,
   WATER_Y,
   WORLD_H,
   WORLD_W,
@@ -63,7 +68,26 @@ export interface AgentHandle {
   fail(message: string): void;
 }
 
-export type Selection = { kind: 'building'; district: District } | { kind: 'agent'; id: string } | null;
+export type Selection =
+  | { kind: 'building'; district: District }
+  | { kind: 'agent'; id: string }
+  | { kind: 'goal'; index: number }
+  | { kind: 'citizen'; id: string }
+  | null;
+
+export type Weather = 'clear' | 'rain';
+
+export interface Citizen {
+  id: string;
+  kind: CitizenKind;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  idle: number; // ms remaining idle
+  facingLeft: boolean;
+  phaseT: number;
+}
 
 export interface OverlayItem {
   key: string;
@@ -87,7 +111,7 @@ export class CityEngine {
   private ctx: CanvasRenderingContext2D;
   private frame: HTMLCanvasElement;
   private fctx: CanvasRenderingContext2D;
-  private layers!: { sky: HTMLCanvasElement; far: HTMLCanvasElement; mid: HTMLCanvasElement; ground: HTMLCanvasElement; buildings: HTMLCanvasElement; reflect: HTMLCanvasElement };
+  private layers!: { stars: HTMLCanvasElement; planet: HTMLCanvasElement; far: HTMLCanvasElement; mid: HTMLCanvasElement; ground: HTMLCanvasElement; buildings: HTMLCanvasElement; reflect: HTMLCanvasElement };
   private atlas = buildAgentAtlas();
   private state: CityState = DEFAULT_STATE;
   private agents: Agent[] = [];
@@ -103,6 +127,14 @@ export class CityEngine {
   selected: Selection = null;
 
   speed = 1;
+  lighting: LightingMode = 'night';
+  weather: Weather = 'clear';
+  ambient = true;
+  citizensOn = true;
+  citizens: Citizen[] = [];
+  private drops: { x: number; y: number; v: number }[] = [];
+  private shooting: { x: number; y: number; t: number } | null = null;
+  private nextShooting = 9000;
   paused = false;
   reducedMotion = false;
   private hidden = false;
@@ -125,6 +157,7 @@ export class CityEngine {
     this.frame.height = WORLD_H;
     this.fctx = this.frame.getContext('2d')!;
     this.buildStaticLayers();
+    this.spawnCitizens();
     this.bindInput();
     document.addEventListener('visibilitychange', this.onVisibility);
     this.resize();
@@ -139,8 +172,10 @@ export class CityEngine {
   }
 
   private buildStaticLayers() {
-    const sky = this.mk(WORLD_W, WORLD_H);
-    paintSky(sky.getContext('2d')!);
+    const stars = this.mk(WORLD_W, WORLD_H);
+    paintCelestial(stars.getContext('2d')!, 'stars');
+    const planet = this.mk(WORLD_W, WORLD_H);
+    paintCelestial(planet.getContext('2d')!, 'planet');
     const far = this.mk(WORLD_W + 420, WORLD_H);
     paintSkyline(far.getContext('2d')!, far.width, 3, '#0C1226', '#151D38', 'rgba(232,193,118,0.30)', 0.07, 40, 120);
     const mid = this.mk(WORLD_W + 240, WORLD_H);
@@ -149,7 +184,7 @@ export class CityEngine {
     paintGround(ground.getContext('2d')!);
     const buildings = this.mk(WORLD_W, WORLD_H);
     const reflect = this.mk(WORLD_W, WORLD_H);
-    this.layers = { sky, far, mid, ground, buildings, reflect };
+    this.layers = { stars, planet, far, mid, ground, buildings, reflect };
     this.paintBuildings();
   }
 
@@ -205,7 +240,12 @@ export class CityEngine {
   defaultZoom() {
     const byWidth = Math.round(this.canvas.width / 760);
     const minForHeight = Math.ceil(this.canvas.height / (WORLD_H * 2.2));
-    return Math.max(2, Math.min(8, Math.max(byWidth, minForHeight)));
+    return Math.max(this.minZoom(), Math.min(8, Math.max(byWidth, minForHeight)));
+  }
+
+  /** Phones get 1 world px per CSS px so the whole skyline stays legible; desktops start at 2. */
+  minZoom() {
+    return this.canvas.width < 600 ? 1 : 2;
   }
 
   get viewW() {
@@ -225,7 +265,7 @@ export class CityEngine {
 
   zoomBy(dir: 1 | -1, anchorCss?: { x: number; y: number }) {
     const old = this.zoom;
-    const next = Math.max(2, Math.min(10, old + dir));
+    const next = Math.max(this.minZoom(), Math.min(10, old + dir));
     if (next === old) return;
     const dpr = this.canvas.width / Math.max(1, this.canvas.getBoundingClientRect().width);
     const ax = anchorCss ? anchorCss.x * dpr : this.canvas.width / 2;
@@ -377,6 +417,19 @@ export class CityEngine {
   private update(dt: number) {
     const sdt = dt * this.speed;
     let changed = false;
+    this.updateCitizens(sdt);
+    if (this.ambient && !this.reducedMotion) {
+      if (this.shooting) {
+        this.shooting.t += dt;
+        if (this.shooting.t > 700) this.shooting = null;
+      } else {
+        this.nextShooting -= dt;
+        if (this.nextShooting <= 0) {
+          this.shooting = { x: 60 + Math.random() * (WORLD_W - 200), y: 12 + Math.random() * 60, t: 0 };
+          this.nextShooting = 18_000 + Math.random() * 30_000;
+        }
+      }
+    }
     for (const a of this.agents) {
       if (a.phase === 'done') continue;
       a.phaseT += sdt;
@@ -419,7 +472,7 @@ export class CityEngine {
           }
           break;
         case 'delivering':
-          if (a.phaseT > (this.reducedMotion ? 2600 : 1300)) {
+          if (a.phaseT > (this.reducedMotion ? 2600 : 1800)) {
             a.phase = 'entering';
             a.phaseT = 0;
           }
@@ -547,45 +600,237 @@ export class CityEngine {
   }
 
   // ------------------------------------------------------------------------- drawing
+  /** Fractional hour that drives the lighting model. */
+  hour(): number {
+    switch (this.lighting) {
+      case 'night':
+        return 23;
+      case 'day':
+        return 12.5;
+      case 'auto': {
+        const d = new Date();
+        return d.getHours() + d.getMinutes() / 60;
+      }
+      case 'cycle':
+        // cinematic day in four minutes of animation time, starting at dusk
+        return this.reducedMotion ? new Date().getHours() + new Date().getMinutes() / 60 : (18 + (this.t / 240_000) * 24) % 24;
+    }
+  }
+
+  look(): SkyLook {
+    return skyAt(this.hour());
+  }
+
+  setLighting(mode: LightingMode) {
+    this.lighting = mode;
+    this.dirty = true;
+    this.kick();
+  }
+
+  setWeather(w: Weather) {
+    this.weather = w;
+    this.drops = [];
+    this.dirty = true;
+    this.kick();
+  }
+
+  setAmbient(on: boolean) {
+    this.ambient = on;
+    this.dirty = true;
+    this.kick();
+  }
+
+  setCitizens(on: boolean) {
+    this.citizensOn = on;
+    if (!on) this.citizens = [];
+    else this.spawnCitizens();
+    this.dirty = true;
+    this.kick();
+  }
+
+  private spawnCitizens() {
+    if (this.citizens.length) return;
+    const kinds: CitizenKind[] = ['citizen1', 'citizen2', 'citizen3', 'citizen1'];
+    const starts = [180, 330, 610, 760];
+    this.citizens = kinds.map((kind, i) => ({ id: `cit-${i}`, kind, x: starts[i]!, y: PROMENADE_Y, tx: starts[i]!, ty: PROMENADE_Y, idle: 800 + i * 1500, facingLeft: i % 2 === 1, phaseT: 0 }));
+  }
+
+  private updateCitizens(dt: number) {
+    if (!this.citizensOn || this.reducedMotion) return;
+    for (const c of this.citizens) {
+      c.phaseT += dt;
+      if (c.idle > 0) {
+        c.idle -= dt;
+        if (c.idle <= 0) {
+          // choose a new errand: a building door, the market, or the waterfront railing
+          const r = Math.random();
+          const doors = BUILDINGS.map((b) => b.x + b.door);
+          if (c.kind === 'citizen2' && r < 0.6) c.tx = doorX('expenses') + (Math.random() * 40 - 20);
+          else c.tx = Math.max(20, Math.min(WORLD_W - 20, doors[Math.floor(Math.random() * doors.length)]! + (Math.random() * 30 - 15)));
+          c.ty = c.kind === 'citizen3' || r > 0.82 ? WATER_Y - 4 : PROMENADE_Y;
+        }
+        continue;
+      }
+      const step = (14 * dt) / 1000;
+      const dx = c.tx - c.x;
+      const dy = c.ty - c.y;
+      if (Math.abs(dx) <= step && Math.abs(dy) <= step) {
+        c.x = c.tx;
+        c.y = c.ty;
+        c.idle = 2500 + Math.random() * 6000;
+        continue;
+      }
+      // walk horizontally on the promenade first, then step down/up
+      if (Math.abs(dy) > step && Math.abs(dx) <= step) c.y += Math.sign(dy) * step * 0.8;
+      else {
+        c.x += Math.sign(dx) * Math.min(step, Math.abs(dx));
+        c.facingLeft = dx < 0;
+      }
+    }
+  }
+
   private render() {
     const f = this.fctx;
     const t = this.t;
     const L = this.layers;
+    const look = this.look();
+    const anim = !this.reducedMotion;
     f.imageSmoothingEnabled = false;
-    f.drawImage(L.sky, 0, 0);
-    // twinkle
-    if (!this.reducedMotion) {
-      const rand = rng(Math.floor(t / 600));
-      for (let i = 0; i < 8; i++) {
-        f.fillStyle = '#FFF4D6';
-        f.fillRect(Math.floor(rand() * WORLD_W), Math.floor(rand() * 140), 1, 1);
-      }
-    }
-    // parallax skylines (offset proportional to camera position)
+    f.globalCompositeOperation = 'source-over';
+    f.clearRect(0, 0, WORLD_W, WORLD_H);
+    // ---- scene (everything that receives the lighting grade)
     f.drawImage(L.far, Math.round(this.camX * 0.65) - 200, 0);
-    this.drawTraffic(f, t);
+    if (this.ambient) this.drawTraffic(f, t, look);
     f.drawImage(L.mid, Math.round(this.camX * 0.35) - 120, 0);
     f.drawImage(L.ground, 0, 0);
     f.drawImage(L.buildings, 0, 0);
+    f.globalAlpha = 0.25 + look.lights * 0.75;
     for (const b of BUILDINGS) b.glow?.call(b, f, t, this.state, b.x, BASE - b.h);
+    f.globalAlpha = Math.max(0.15, look.lights);
     paintLamps(f, t);
+    f.globalAlpha = 1;
+    const [tr, tg, tb, ta] = look.tint;
+    const rainy = this.weather === 'rain';
+    if (ta > 0 || rainy) {
+      f.globalCompositeOperation = 'source-atop';
+      if (ta > 0) {
+        f.fillStyle = `rgba(${tr | 0},${tg | 0},${tb | 0},${ta})`;
+        f.fillRect(0, 0, WORLD_W, WATER_Y);
+      }
+      if (rainy) {
+        f.fillStyle = 'rgba(12,18,34,0.22)';
+        f.fillRect(0, 0, WORLD_W, WATER_Y);
+      }
+      f.globalCompositeOperation = 'source-over';
+    }
+    // ---- sky behind the scene
+    f.globalCompositeOperation = 'destination-over';
+    if (this.shooting && look.stars > 0.4) {
+      const k = this.shooting.t / 700;
+      const sx = this.shooting.x + k * 90;
+      const sy = this.shooting.y + k * 30;
+      for (let i = 0; i < 14; i++) {
+        f.fillStyle = `rgba(255,244,214,${(1 - i / 14) * (1 - k) * 0.9})`;
+        f.fillRect(Math.round(sx - i * 3), Math.round(sy - i), 2, 1);
+      }
+    }
+    if (look.stars > 0.01 && anim && this.ambient) {
+      const rand = rng(Math.floor(t / 600));
+      f.globalAlpha = look.stars * (rainy ? 0.25 : 1);
+      f.fillStyle = '#FFF4D6';
+      for (let i = 0; i < 8; i++) f.fillRect(Math.floor(rand() * WORLD_W), Math.floor(rand() * 140), 1, 1);
+      f.globalAlpha = 1;
+    }
+    f.drawImage(this.skyLayer(look, rainy), 0, 0);
+    f.globalCompositeOperation = 'source-over';
+    // ---- characters stay vivid (drawn after the grade)
     this.drawSelection(f, t);
     this.drawResidents(f, t);
+    if (this.citizensOn) for (const c of [...this.citizens].sort((a, b) => a.y - b.y)) this.drawCitizen(f, c, t);
     const sorted = [...this.agents].sort((a, b) => a.y - b.y);
     for (const a of sorted) this.drawAgent(f, a, t);
-    this.drawWater(f, t);
-    // blit to screen
+    this.drawWater(f, t, look);
+    if (rainy) this.drawRain(f, t);
+    // ---- blit to screen
     const c = this.ctx;
     c.imageSmoothingEnabled = false;
-    c.fillStyle = '#04060E';
+    c.fillStyle = look.top;
     c.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    const sx = this.camX;
-    const sy = this.camY;
-    c.drawImage(this.frame, sx, sy, this.viewW, this.viewH, 0, 0, this.canvas.width, this.canvas.height);
+    c.drawImage(this.frame, this.camX, this.camY, this.viewW, this.viewH, 0, 0, this.canvas.width, this.canvas.height);
     this.emitOverlay();
   }
 
-  private drawTraffic(f: CanvasRenderingContext2D, t: number) {
+  private skyCanvas: HTMLCanvasElement | null = null;
+  private skyKey = '';
+
+  /** Gradient + stars + planet composed once per lighting state (not every frame). */
+  private skyLayer(look: SkyLook, rainy: boolean): HTMLCanvasElement {
+    const key = `${look.top}${look.mid}${look.low}${look.horizon}${look.stars.toFixed(2)}${look.planet.toFixed(2)}${rainy}`;
+    if (this.skyCanvas && key === this.skyKey) return this.skyCanvas;
+    const c = this.skyCanvas ?? this.mk(WORLD_W, WORLD_H);
+    const g2 = c.getContext('2d')!;
+    const g = g2.createLinearGradient(0, 0, 0, BASE);
+    g.addColorStop(0, look.top);
+    g.addColorStop(0.55, look.mid);
+    g.addColorStop(0.85, look.low);
+    g.addColorStop(1, look.horizon);
+    g2.globalAlpha = 1;
+    g2.fillStyle = g;
+    g2.fillRect(0, 0, WORLD_W, WORLD_H);
+    if (look.stars > 0.01) {
+      g2.globalAlpha = look.stars * (rainy ? 0.25 : 1);
+      g2.drawImage(this.layers.stars, 0, 0);
+    }
+    if (look.planet > 0.01) {
+      g2.globalAlpha = look.planet;
+      g2.drawImage(this.layers.planet, 0, 0);
+    }
+    g2.globalAlpha = 1;
+    this.skyCanvas = c;
+    this.skyKey = key;
+    return c;
+  }
+
+  private drawCitizen(f: CanvasRenderingContext2D, c: Citizen, t: number) {
+    const moving = c.idle <= 0 && !this.reducedMotion;
+    const pose: Pose = moving ? (['walk1', 'stand', 'walk3', 'walk2'] as const)[Math.floor(c.phaseT / 160) % 4]! : 'stand';
+    const [sx, sy] = this.atlas.frame(c.kind, pose, c.facingLeft);
+    const x = Math.round(c.x);
+    const y = Math.round(c.y);
+    const sel = this.selected?.kind === 'citizen' && this.selected.id === c.id;
+    f.fillStyle = sel ? P.mist : 'rgba(0,0,0,0.4)';
+    f.fillRect(x - 3, y, 7, 1);
+    f.globalAlpha = 0.92;
+    f.drawImage(this.atlas.canvas, sx, sy, 12, 14, x - 6, y - 14, 12, 14);
+    f.globalAlpha = 1;
+    // an idle resident at the waterfront occasionally looks up at the sky
+    if (!moving && c.y > PROMENADE_Y + 4 && Math.floor(t / 2000 + c.x) % 5 === 0) {
+      f.fillStyle = 'rgba(242,240,234,0.5)';
+      f.fillRect(x, y - 17, 1, 1);
+    }
+  }
+
+  private drawRain(f: CanvasRenderingContext2D, t: number) {
+    const still = this.reducedMotion || this.paused;
+    if (this.drops.length === 0) {
+      const rand = rng(99);
+      this.drops = Array.from({ length: 150 }, () => ({ x: rand() * WORLD_W, y: rand() * WORLD_H, v: 120 + rand() * 80 }));
+    }
+    f.fillStyle = 'rgba(170,195,230,0.38)';
+    for (const d of this.drops) {
+      const y = still ? d.y : (d.y + (t / 1000) * d.v) % WORLD_H;
+      const x = still ? d.x : (d.x - (t / 1000) * d.v * 0.18 + WORLD_W * 4) % WORLD_W;
+      f.fillRect(Math.round(x), Math.round(y), 1, 3);
+      f.fillRect(Math.round(x) - 1, Math.round(y) + 3, 1, 2);
+    }
+    if (!still) {
+      const rand = rng(Math.floor(t / 200));
+      f.fillStyle = 'rgba(170,195,230,0.45)';
+      for (let i = 0; i < 18; i++) f.fillRect(Math.floor(rand() * WORLD_W), WATER_Y + 2 + Math.floor(rand() * 56), 3, 1);
+    }
+  }
+
+  private drawTraffic(f: CanvasRenderingContext2D, t: number, look: SkyLook) {
     const lanes = [96, 112, 131, 150];
     for (let i = 0; i < 9; i++) {
       const lane = lanes[i % lanes.length]!;
@@ -595,7 +840,7 @@ export class CityEngine {
       let x = ((t * speed * dir + i * 173) % span + span) % span - 80;
       x = Math.round(x + this.camX * 0.5);
       const col = i % 3 === 0 ? P.coral : i % 3 === 1 ? P.cyan : P.goldHi;
-      f.globalAlpha = 0.35;
+      f.globalAlpha = 0.1 + 0.25 * look.lights;
       f.fillStyle = col;
       f.fillRect(dir > 0 ? x - 6 : x + 3, lane, 6, 1);
       f.globalAlpha = 1;
@@ -606,8 +851,8 @@ export class CityEngine {
     }
   }
 
-  private drawWater(f: CanvasRenderingContext2D, t: number) {
-    f.fillStyle = '#060A17';
+  private drawWater(f: CanvasRenderingContext2D, t: number, look: SkyLook) {
+    f.fillStyle = look.water;
     f.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
     const still = this.reducedMotion || this.paused;
     for (let y = WATER_Y; y < WORLD_H; y++) {
@@ -619,8 +864,14 @@ export class CityEngine {
       f.drawImage(this.layers.reflect, 0, src, WORLD_W, 1, dx, y, WORLD_W, 1);
     }
     f.globalAlpha = 1;
+    const [tr, tg, tb, ta] = look.tint;
+    if (ta > 0) {
+      // the water mirrors the sky's colour by day
+      f.fillStyle = `rgba(${tr | 0},${tg | 0},${tb | 0},${ta * 0.7})`;
+      f.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
+    }
     // specular glints
-    if (!still) {
+    if (!still && this.ambient) {
       const rand = rng(Math.floor(t / 420));
       for (let i = 0; i < 14; i++) {
         f.fillStyle = i % 4 === 0 ? 'rgba(232,193,118,0.5)' : 'rgba(116,220,235,0.35)';
@@ -677,7 +928,8 @@ export class CityEngine {
       const cyc = Math.floor(a.phaseT / 110) % 4;
       pose = (['walk1', 'stand', 'walk3', 'walk2'] as const)[cyc]!;
     }
-    if (a.phase === 'delivering' && !this.reducedMotion) pose = Math.floor(a.phaseT / 160) % 2 ? 'jump' : 'stand';
+    if (a.phase === 'delivering' && !this.reducedMotion) pose = a.phaseT < 900 && Math.floor(a.phaseT / 160) % 2 ? 'jump' : 'stand';
+    if (a.phase === 'waiting' && !this.reducedMotion) pose = Math.floor(t / 450) % 2 ? 'walk2' : 'stand'; // tapping a foot
     if (a.kind === 'researcher') pose = Math.floor(t / 300) % 2 ? 'hover' : 'walk2';
     let x = Math.round(a.x);
     const y = Math.round(a.y);
@@ -693,40 +945,193 @@ export class CityEngine {
       f.fillRect(x + 5, y - 1, 1, 1);
     }
     f.drawImage(this.atlas.canvas, sx, sy, 12, 14, x - 6, y - 14, 12, 14);
-    // parcel
+    // parcel — each courier type carries its own kind of cargo
     if (a.carrying) {
-      const [c1, c2] = PARCEL[a.journey.parcel] ?? PARCEL.gold!;
       const py = y - 19 + (pose === 'walk1' || pose === 'walk3' ? 1 : 0);
       const pulse = a.phase === 'waiting' && !this.reducedMotion ? (Math.floor(t / 400) % 2 ? 0.25 : 0.12) : 0.18;
-      f.globalAlpha = alpha * pulse;
-      f.fillStyle = c1;
-      f.fillRect(x - 4, py - 2, 9, 7);
-      f.globalAlpha = alpha;
-      f.fillStyle = P.ink;
-      f.fillRect(x - 3, py - 1, 7, 5);
-      f.fillStyle = c1;
-      f.fillRect(x - 2, py, 5, 3);
-      f.fillStyle = c2;
-      f.fillRect(x, py, 1, 3);
-      f.fillRect(x - 2, py + 1, 5, 1);
+      this.drawParcel(f, a, x, py, alpha, pulse);
+    }
+    if (a.phase === 'failing') {
+      // the parcel is set down, undelivered, while the agent explains
+      this.drawParcel(f, { ...a, carrying: true }, x + (a.facingLeft ? -9 : 9), y - 5, alpha, 0);
     }
     // bubbles
     const by = y - (a.carrying ? 27 : 21);
     if (a.phase === 'waiting') this.bubble(f, x, by, P.mist, 'dots', t);
     else if (a.phase === 'delivering') {
-      this.bubble(f, x, by, P.mint, 'check', t);
-      if (!this.reducedMotion) {
-        const k = a.phaseT / 1300;
-        const acc = AGENT_ACCENT[a.kind];
+      const kind = a.journey.celebrate ?? 'sparkle';
+      if (kind === 'alert') this.bubble(f, x, by, P.amber, 'bang', t);
+      else this.bubble(f, x, by, P.mint, 'check', t);
+      if (!this.reducedMotion) this.celebrate(f, a, x, y, kind, alpha);
+    } else if (a.phase === 'failing') this.bubble(f, x, by, P.coral, 'bang', t);
+    f.globalAlpha = 1;
+  }
+
+  private drawParcel(f: CanvasRenderingContext2D, a: Agent, x: number, py: number, alpha: number, pulse: number) {
+    const [c1, c2] = PARCEL[a.journey.parcel] ?? PARCEL.gold!;
+    if (pulse > 0) {
+      f.globalAlpha = alpha * pulse;
+      f.fillStyle = c1;
+      f.fillRect(x - 4, py - 2, 9, 7);
+    }
+    f.globalAlpha = alpha;
+    switch (PARCEL_SHAPE[a.kind]) {
+      case 'scroll':
+        f.fillStyle = P.ink;
+        f.fillRect(x - 4, py, 9, 4);
+        f.fillStyle = '#E9E2CF';
+        f.fillRect(x - 3, py + 1, 7, 2);
+        f.fillStyle = c1;
+        f.fillRect(x - 4, py, 1, 4);
+        f.fillRect(x + 4, py, 1, 4);
+        break;
+      case 'pouch':
+        f.fillStyle = P.ink;
+        f.fillRect(x - 3, py - 1, 7, 6);
+        f.fillStyle = c1;
+        f.fillRect(x - 2, py + 1, 5, 3);
+        f.fillStyle = '#6B4E2E';
+        f.fillRect(x - 1, py, 3, 1);
+        f.fillStyle = c2;
+        f.fillRect(x, py - 1, 1, 1);
+        break;
+      case 'orb':
+        f.fillStyle = P.ink;
+        f.fillRect(x - 2, py - 1, 5, 6);
+        f.fillRect(x - 3, py, 7, 4);
+        f.fillStyle = c1;
+        f.fillRect(x - 2, py, 5, 4);
+        f.fillStyle = c2;
+        f.fillRect(x - 1, py, 1, 1);
+        break;
+      case 'clipboard':
+        f.fillStyle = P.ink;
+        f.fillRect(x - 3, py - 1, 7, 7);
+        f.fillStyle = '#8A6A44';
+        f.fillRect(x - 2, py, 5, 5);
+        f.fillStyle = '#F2F0EA';
+        f.fillRect(x - 1, py + 1, 3, 3);
+        f.fillStyle = c1;
+        f.fillRect(x - 1, py - 1, 3, 1);
+        break;
+      case 'folio':
+        f.fillStyle = P.ink;
+        f.fillRect(x - 3, py - 1, 7, 7);
+        f.fillStyle = '#F2F0EA';
+        f.fillRect(x - 2, py, 5, 5);
+        f.fillStyle = '#8793A8';
+        f.fillRect(x - 1, py + 1, 3, 1);
+        f.fillRect(x - 1, py + 3, 2, 1);
+        break;
+      default:
+        f.fillStyle = P.ink;
+        f.fillRect(x - 3, py - 1, 7, 5);
+        f.fillStyle = c1;
+        f.fillRect(x - 2, py, 5, 3);
+        f.fillStyle = c2;
+        f.fillRect(x, py, 1, 3);
+        f.fillRect(x - 2, py + 1, 5, 1);
+    }
+  }
+
+  /** Arrival effects. The kind comes from the persisted event type (see journeyForEvent). */
+  private celebrate(f: CanvasRenderingContext2D, a: Agent, x: number, y: number, kind: string, alpha: number) {
+    const k = Math.min(1, a.phaseT / 1800);
+    const fade = alpha * Math.max(0, 1 - k);
+    const acc = AGENT_ACCENT[a.kind];
+    f.globalAlpha = fade;
+    switch (kind) {
+      case 'bloom':
+        for (let i = 0; i < 10; i++) {
+          f.fillStyle = [P.coral, P.violet, P.goldHi, P.mint][i % 4]!;
+          f.fillRect(Math.round(x - 10 + i * 2.2), Math.round(y - 4 - k * (10 + (i % 3) * 6)), 1, 1);
+        }
+        break;
+      case 'flag': {
+        const h = Math.round(Math.min(1, k * 2) * 12);
+        f.globalAlpha = alpha;
+        f.fillStyle = '#C9CFDC';
+        f.fillRect(x + 8, y - h, 1, h);
+        f.fillStyle = P.gold;
+        f.fillRect(x + 9, y - h, 5, 2);
+        f.fillRect(x + 9, y - h + 2, 3, 1);
+        f.globalAlpha = fade;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          f.fillStyle = i % 2 ? P.gold : P.goldHi;
+          f.fillRect(Math.round(x + Math.cos(ang) * (5 + k * 14)), Math.round(y - 10 + Math.sin(ang) * (4 + k * 9)), 1, 1);
+        }
+        break;
+      }
+      case 'document':
+        f.globalAlpha = alpha;
+        f.fillStyle = P.ink;
+        f.fillRect(x - 3, y - 26, 7, 8);
+        f.fillStyle = '#F2F0EA';
+        f.fillRect(x - 2, y - 25, 5, 6);
+        f.fillStyle = '#8793A8';
+        f.fillRect(x - 1, y - 24, 3, 1);
+        f.fillRect(x - 1, y - 22, 2, 1);
+        break;
+      case 'orbit':
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2;
+          f.fillStyle = P.violet;
+          f.fillRect(Math.round(x + Math.cos(ang) * (4 + k * 16)), Math.round(y - 8 + Math.sin(ang) * (2 + k * 5)), 1, 1);
+        }
+        break;
+      case 'check':
+        f.globalAlpha = alpha;
+        f.fillStyle = P.ink;
+        f.fillRect(x - 5, y - 30, 11, 9);
+        f.fillStyle = P.mint;
+        f.fillRect(x - 4, y - 29, 9, 7);
+        f.fillStyle = '#123A28';
+        for (const [dx, dy] of [
+          [-2, -26],
+          [-1, -25],
+          [0, -26],
+          [1, -27],
+          [2, -28],
+        ] as const)
+          f.fillRect(x + dx, y + dy, 1, 1);
+        break;
+      case 'crates':
+        f.globalAlpha = alpha;
+        for (const [dx, dy] of [
+          [7, -4],
+          [12, -4],
+          [9, -8],
+        ] as const) {
+          f.fillStyle = P.ink;
+          f.fillRect(x + dx, y + dy, 5, 4);
+          f.fillStyle = P.amberLo;
+          f.fillRect(x + dx + 1, y + dy + 1, 3, 2);
+        }
+        break;
+      case 'vault':
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2;
+          f.fillStyle = i % 2 ? P.blue : P.cyan;
+          f.fillRect(Math.round(x + Math.cos(ang) * (4 + k * 12)), Math.round(y - 9 + Math.sin(ang) * (4 + k * 8)), 1, 1);
+        }
+        f.globalAlpha = alpha;
+        f.fillStyle = P.blue;
+        f.fillRect(x - 2, y - 27, 5, 4);
+        f.fillStyle = P.ink;
+        f.fillRect(x - 1, y - 29, 3, 2);
+        f.fillRect(x, y - 26, 1, 2);
+        break;
+      case 'alert':
+      case 'none':
+        break;
+      default:
         for (let i = 0; i < 6; i++) {
           const ang = (i / 6) * Math.PI * 2;
           f.fillStyle = i % 2 ? acc : P.goldHi;
-          f.globalAlpha = alpha * Math.max(0, 1 - k);
           f.fillRect(Math.round(x + Math.cos(ang) * (4 + k * 10)), Math.round(y - 8 + Math.sin(ang) * (3 + k * 7)), 1, 1);
         }
-        f.globalAlpha = alpha;
-      }
-    } else if (a.phase === 'failing') this.bubble(f, x, by, P.coral, 'bang', t);
+    }
     f.globalAlpha = 1;
   }
 
@@ -834,6 +1239,10 @@ export class CityEngine {
     const wy = this.camY + (cssY * dpr) / this.zoom;
     const hitAgent = [...this.agents].reverse().find((a) => Math.abs(wx - a.x) <= 7 && wy <= a.y + 2 && wy >= a.y - 22);
     if (hitAgent) return this.select({ kind: 'agent', id: hitAgent.id });
+    const hitPlot = gardenPlots().find((p) => wx >= p.x && wx <= p.x + p.w && wy >= p.y && wy <= p.y + p.h && this.state.goals[p.index]);
+    if (hitPlot) return this.select({ kind: 'goal', index: hitPlot.index });
+    const hitCit = this.citizensOn ? this.citizens.find((c) => Math.abs(wx - c.x) <= 6 && wy <= c.y + 2 && wy >= c.y - 16) : undefined;
+    if (hitCit) return this.select({ kind: 'citizen', id: hitCit.id });
     const hitB = BUILDINGS.find((b) => wx >= b.x && wx <= b.x + b.w && wy >= BASE - b.h && wy <= BASE + 4);
     this.select(hitB ? { kind: 'building', district: hitB.district } : null);
   }

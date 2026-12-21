@@ -1,6 +1,7 @@
 ---
 description: MIDAS finance analyst — only the MIDAS MCP finance tools; no shell, files or web. Changes are proposals that need owner approval.
 mode: primary
+model: ollama/qwen3:4b
 temperature: 0.2
 tools:
   bash: false

@@ -178,11 +178,12 @@ test('inspect a journal entry and reverse it; replay never reposts', async () =>
   await expect(page.getByTestId('ledger-row')).toHaveCount(1);
   await page.getByTestId('ledger-row').first().click();
   await expect(page.getByRole('dialog')).toContainText('Groceries (synthetic)');
+  const groceriesBefore = (await acct('Groceries')).balance; // other tests may have used Groceries too (recent picks)
   await page.getByRole('button', { name: 'Reverse entry…' }).click();
   await page.getByTestId('confirm-reverse').click();
   await expect(page.getByText('Reversal posted')).toBeVisible();
   expect(await entryCount()).toBe(before + 1);
-  expect((await acct('Groceries')).balance).toBe(0);
+  expect((await acct('Groceries')).balance).toBe(groceriesBefore - 123_456);
   await expect(page.getByRole('dialog')).toContainText('Reversed');
 });
 
@@ -227,6 +228,7 @@ test('import a synthetic CSV, detect duplicates on re-import, roll back', async 
   const mapping = { date: 'Date', description: 'Description', amount: 'Amount', dateFormat: 'YYYY-MM-DD', amountSign: 'positive_is_inflow', decimalSeparator: '.' };
   const cats = await accounts();
   const input = { fileName: 'synthetic.csv', text: csv, accountId: bank.id, mapping, defaultIncomeCategoryId: cats.find((a) => a.name === 'Freelance')!.id, defaultExpenseCategoryId: cats.find((a) => a.name === 'Groceries')!.id, rules: [] };
+  const groceriesBefore = (await acct('Groceries')).balance;
   const prev = await apiPost<{ summary: { ready: number } }>(page, '/api/imports/preview', input);
   expect(prev.json.summary.ready).toBe(3);
   const commit = await apiPost<{ posted: number; batchId: string }>(page, '/api/imports/commit', { ...input, confirm: true }, 'e2e-import-01');
@@ -240,7 +242,7 @@ test('import a synthetic CSV, detect duplicates on re-import, roll back', async 
   await expect(page.getByTestId('import-rollback').first()).toBeVisible();
   const rb = await apiPost<{ reversed: number }>(page, `/api/imports/${commit.json.batchId}/rollback`, {});
   expect(rb.json.reversed).toBe(3);
-  expect((await acct('Groceries')).balance).toBe(0);
+  expect((await acct('Groceries')).balance).toBe(groceriesBefore);
 });
 
 test('exports, backup, and restore into a scratch space', async () => {

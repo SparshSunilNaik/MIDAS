@@ -9,7 +9,7 @@
  *   ledger is re-verified afterwards. Any failure deletes the partial file.
  * - Table and column names are taken from MIDAS's own schema, never from the backup.
  */
-import { createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { closeSync, existsSync, openSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -179,6 +179,16 @@ export function validateBackup(input: unknown): BackupValidation {
     }
     if (size > BACKUP_LIMITS.maxBytes) bad('Backup exceeds the 50 MB limit');
   }
+  // Prototype-pollution keys never belong in a backup (JSON.parse creates them as own keys).
+  const forbidden = (v: unknown, d = 0): boolean => {
+    if (d > 4 || v === null || typeof v !== 'object') return false;
+    for (const k of Object.keys(v)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return true;
+      if (forbidden((v as Record<string, unknown>)[k], d + 1)) return true;
+    }
+    return false;
+  };
+  if (forbidden(obj)) bad('Backup contains forbidden keys (__proto__, constructor, prototype)');
   const parsed = BackupSchema.safeParse(obj);
   if (!parsed.success) bad(`Backup structure is invalid: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
   const b = parsed.data as MidasBackup;
@@ -349,5 +359,96 @@ export function restoreBackup(input: unknown, targetPath: string): RestoreResult
     space?.close();
     removeDbFiles(targetPath);
     throw e;
+  }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Password-encrypted portable backups
+//
+// Standard primitives from node:crypto only — no custom cryptography:
+//   key  = scrypt(passphrase NFKC, salt[16 random bytes], N=2^15, r=8, p=1) → 32 bytes
+//   data = AES-256-GCM(key, iv[12 random bytes], plaintext = backup JSON, AAD = canonical header)
+// The header (format, version, KDF parameters, salt, cipher, iv) is authenticated as AAD, so
+// tampering with any field — or the ciphertext or tag — makes decryption fail.
+// ---------------------------------------------------------------------------------------------
+
+export const ENCRYPTED_FORMAT = 'midas-backup-encrypted' as const;
+const KDF = { name: 'scrypt', N: 2 ** 15, r: 8, p: 1 } as const;
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
+
+export interface EncryptedBackup {
+  format: typeof ENCRYPTED_FORMAT;
+  version: 1;
+  kdf: { name: 'scrypt'; N: number; r: number; p: number; salt: string };
+  cipher: 'aes-256-gcm';
+  iv: string;
+  tag: string;
+  ciphertext: string;
+  notice: string;
+}
+
+const EncryptedSchema = z
+  .object({
+    format: z.literal(ENCRYPTED_FORMAT),
+    version: z.literal(1),
+    kdf: z.object({ name: z.literal('scrypt'), N: z.literal(KDF.N), r: z.literal(KDF.r), p: z.literal(KDF.p), salt: z.string().regex(/^[A-Za-z0-9+/]{22}==$/) }).strict(),
+    cipher: z.literal('aes-256-gcm'),
+    iv: z.string().regex(/^[A-Za-z0-9+/]{16}$/),
+    tag: z.string().regex(/^[A-Za-z0-9+/]{22}==$/),
+    ciphertext: z.string().max(Math.ceil((BACKUP_LIMITS.maxBytes * 4) / 3) + 4),
+    notice: z.string().max(1000).optional(),
+  })
+  .strict();
+
+function headerAad(e: Pick<EncryptedBackup, 'format' | 'version' | 'kdf' | 'cipher' | 'iv'>): Buffer {
+  return Buffer.from(stableStringify({ format: e.format, version: e.version, kdf: e.kdf, cipher: e.cipher, iv: e.iv }), 'utf8');
+}
+
+function deriveKey(passphrase: string, salt: Buffer): Buffer {
+  return scryptSync(passphrase.normalize('NFKC'), salt, 32, { N: KDF.N, r: KDF.r, p: KDF.p, maxmem: SCRYPT_MAXMEM });
+}
+
+export function isEncryptedBackup(input: unknown): boolean {
+  return typeof input === 'object' && input !== null && (input as { format?: unknown }).format === ENCRYPTED_FORMAT;
+}
+
+/** Encrypt a backup with a passphrase (≥ 10 characters). A fresh salt and IV are used every time. */
+export function encryptBackup(b: MidasBackup, passphrase: string): EncryptedBackup {
+  if (typeof passphrase !== 'string' || passphrase.length < 10) bad('Backup passphrase must be at least 10 characters');
+  if (passphrase.length > 256) bad('Backup passphrase is too long');
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const head = { format: ENCRYPTED_FORMAT, version: 1 as const, kdf: { ...KDF, salt: salt.toString('base64') }, cipher: 'aes-256-gcm' as const, iv: iv.toString('base64') };
+  const cipher = createCipheriv('aes-256-gcm', deriveKey(passphrase, salt), iv);
+  cipher.setAAD(headerAad(head));
+  const ct = Buffer.concat([cipher.update(serializeBackup(b), 'utf8'), cipher.final()]);
+  return {
+    ...head,
+    tag: cipher.getAuthTag().toString('base64'),
+    ciphertext: ct.toString('base64'),
+    notice: 'Encrypted MIDAS backup (scrypt + AES-256-GCM). Without the passphrase it cannot be restored. MIDAS cannot recover a lost passphrase.',
+  };
+}
+
+/** Decrypt and parse an encrypted backup. Wrong passphrase or any tampering → `invalid_backup`. */
+export function decryptBackup(input: unknown, passphrase: string): unknown {
+  const parsed = EncryptedSchema.safeParse(input);
+  if (!parsed.success) bad('Not a valid encrypted MIDAS backup');
+  const e = parsed.data;
+  if (typeof passphrase !== 'string' || passphrase.length === 0) bad('This backup is encrypted — enter its passphrase');
+  let plain: string;
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', deriveKey(passphrase, Buffer.from(e.kdf.salt, 'base64')), Buffer.from(e.iv, 'base64'));
+    decipher.setAAD(headerAad(e));
+    decipher.setAuthTag(Buffer.from(e.tag, 'base64'));
+    plain = Buffer.concat([decipher.update(Buffer.from(e.ciphertext, 'base64')), decipher.final()]).toString('utf8');
+  } catch {
+    bad('Could not decrypt the backup: the passphrase is wrong or the file was modified');
+  }
+  try {
+    return JSON.parse(plain);
+  } catch {
+    bad('Decrypted backup is not valid JSON');
   }
 }

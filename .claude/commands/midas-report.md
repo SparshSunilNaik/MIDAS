@@ -1,7 +1,7 @@
 ---
 description: Write a monthly MIDAS financial report from deterministic tool output
 argument-hint: "[month YYYY-MM, default current]"
-allowed-tools: mcp__midas__list_accounts, mcp__midas__get_snapshot, mcp__midas__cashflow, mcp__midas__category_totals, mcp__midas__search_entries, mcp__midas__get_entry, mcp__midas__budgets_status, mcp__midas__goals_status, mcp__midas__recurring_upcoming, mcp__midas__unusual_transactions, mcp__midas__forecast_baseline, mcp__midas__run_scenario, mcp__midas__portfolio_summary, mcp__midas__audit_trail
+allowed-tools: mcp__midas__space_info, mcp__midas__list_accounts, mcp__midas__get_snapshot, mcp__midas__cashflow, mcp__midas__category_totals, mcp__midas__search_entries, mcp__midas__get_entry, mcp__midas__budgets_status, mcp__midas__goals_status, mcp__midas__recurring_upcoming, mcp__midas__unusual_transactions, mcp__midas__forecast_baseline, mcp__midas__run_scenario, mcp__midas__portfolio_summary, mcp__midas__audit_trail
 ---
 Write a concise monthly report for $ARGUMENTS (default: the current month, which is month-to-date).
 

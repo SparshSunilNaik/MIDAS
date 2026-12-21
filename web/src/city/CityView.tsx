@@ -1,25 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { DISTRICT_LABEL, type District } from '../../../src/core/city.ts';
-import { setPrefs, useStore } from '../lib/store.ts';
+import { setObserve, setPrefs, useStore } from '../lib/store.ts';
 import { attachEngine } from './bus.ts';
-import { type Agent, CityEngine, type OverlayItem, type Selection } from './engine.ts';
-import { BUILDINGS, type CityState } from './world.ts';
+import { type Agent, CityEngine, type OverlayItem, type Selection, type Weather } from './engine.ts';
+import { PERSONA } from './personas.ts';
+import { BUILDINGS, type CityState, type LightingMode } from './world.ts';
+
+export interface CityPrefs {
+  lighting: LightingMode;
+  weather: Weather;
+  ambient: boolean;
+  citizens: boolean;
+}
 
 interface Props {
   state: CityState;
   onSelect: (s: Selection) => void;
   selected: Selection;
   describe: (d: District) => string;
+  prefs: CityPrefs;
+  onPrefs: (p: Partial<CityPrefs>) => void;
+}
+
+const LIGHTING_LABEL: Record<LightingMode, string> = { night: 'Night (classic)', day: 'Day', auto: 'Local time', cycle: 'Cinematic cycle' };
+
+export function getCity(): CityEngine | undefined {
+  return (window as unknown as { __midasCity?: CityEngine }).__midasCity;
 }
 
 /** Canvas city + crisp DOM overlay (labels, amount tags) + accessible controls. */
-export function CityView({ state, onSelect, selected, describe }: Props) {
+export function CityView({ state, onSelect, selected, describe, prefs: cityPrefs, onPrefs }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CityEngine | null>(null);
   const overlayRefs = useRef(new Map<string, HTMLElement>());
   const prefs = useStore((s) => s.prefs);
+  const observe = useStore((s) => s.observe);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [failed, setFailed] = useState(false);
+  const [menu, setMenu] = useState(false);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
 
@@ -70,11 +88,26 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
 
   useEffect(() => {
     const e = engineRef.current;
+    if (!e) return;
+    e.setLighting(cityPrefs.lighting);
+    e.setWeather(cityPrefs.weather);
+    e.setAmbient(cityPrefs.ambient);
+    e.setCitizens(cityPrefs.citizens);
+  }, [cityPrefs.lighting, cityPrefs.weather, cityPrefs.ambient, cityPrefs.citizens]);
+
+  useEffect(() => {
+    const e = engineRef.current;
     if (e && e.selected !== selected) {
       e.selected = selected;
       e.kick();
     }
   }, [selected]);
+
+  useEffect(() => {
+    // the canvas resizes when observation mode toggles; re-frame the camera
+    const id = requestAnimationFrame(() => engineRef.current?.resize());
+    return () => cancelAnimationFrame(id);
+  }, [observe]);
 
   const setRef = (key: string) => (el: HTMLElement | null) => {
     if (el) overlayRefs.current.set(key, el);
@@ -82,6 +115,25 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
   };
 
   const following = engineRef.current?.following ?? null;
+  const day = cityPrefs.lighting === 'day';
+
+  function goTo(d: District) {
+    const e = engineRef.current;
+    if (!e) return;
+    e.focusDistrict(d);
+    e.select({ kind: 'building', district: d });
+  }
+
+  function followNewest() {
+    const e = engineRef.current;
+    const newest = [...agents].sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (e && newest) e.follow(newest.id);
+  }
+
+  function toggleFullscreen() {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    p?.catch(() => {});
+  }
 
   return (
     <>
@@ -91,7 +143,7 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
           The city could not start in this browser (Canvas unavailable). Every finance feature still works from the Ledger.
         </div>
       )}
-      <div className="city-vignette" />
+      <div className={`city-vignette ${day ? 'day' : ''}`} />
       <div className="city-overlay" role="group" aria-label="City buildings and couriers">
         {BUILDINGS.map((b) => (
           <button
@@ -115,16 +167,16 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
             type="button"
             className={`agent-tag ${a.phase === 'waiting' ? 'pending' : ''} ${a.replay ? 'replay' : ''} ${a.phase === 'failing' ? 'failed' : ''}`}
             onClick={() => engineRef.current?.select({ kind: 'agent', id: a.id })}
-            aria-label={`${a.label}${a.amountText ? `, ${a.amountText}` : ''}. ${a.phase === 'waiting' ? 'Waiting for the ledger to confirm.' : a.phase === 'failing' ? `Failed: ${a.failMessage ?? ''}` : ''}`}
+            aria-label={`${PERSONA[a.kind].name}, ${PERSONA[a.kind].role}: ${a.label}${a.amountText && !prefs.privacy ? `, ${a.amountText}` : ''}. ${a.phase === 'waiting' ? 'Waiting for the ledger to confirm.' : a.phase === 'failing' ? `Failed: ${a.failMessage ?? ''}` : ''}`}
             data-testid="agent-tag"
             data-phase={a.phase}
           >
-            {a.amountText && <span className="amt">{a.phase === 'failing' ? 'Not recorded' : a.amountText}</span>}
+            {a.amountText && <span className="amt">{a.phase === 'failing' ? 'Not recorded' : prefs.privacy ? '•••••' : a.amountText}</span>}
             <span className="lbl">{a.phase === 'waiting' ? 'Awaiting ledger…' : a.phase === 'failing' ? 'Failed' : a.label}</span>
           </button>
         ))}
       </div>
-      <div className="hud hud-bl">
+      <div className={`hud ${observe ? 'hud-observe' : 'hud-bl'}`}>
         <div className="city-controls panel glass" role="toolbar" aria-label="City view controls">
           <button type="button" className="btn sm icon ghost" aria-label="Zoom out" onClick={() => engineRef.current?.zoomBy(-1)}>
             −
@@ -133,20 +185,100 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
             +
           </button>
           <button type="button" className="btn sm ghost" onClick={() => engineRef.current?.resetView()}>
-            Reset view
+            Reset
           </button>
-          <span style={{ width: 1, height: 18, background: 'var(--line-2)' }} />
+          <span className="ctl-sep" />
           <button type="button" className="btn sm ghost" aria-pressed={prefs.paused} onClick={() => setPrefs({ paused: !prefs.paused })}>
             {prefs.paused ? '▶ Resume' : '❚❚ Pause'}
           </button>
           <div className="seg" role="group" aria-label="Animation speed">
             {[0.5, 1, 2, 4].map((s) => (
-              <button key={s} type="button" aria-pressed={prefs.speed === s} onClick={() => setPrefs({ speed: s })} style={{ height: 22, padding: '0 7px', fontSize: 11.5 }}>
+              <button key={s} type="button" aria-pressed={prefs.speed === s} onClick={() => setPrefs({ speed: s })} className="seg-xs">
                 {s}×
               </button>
             ))}
           </div>
-          {following ? (
+          <span className="ctl-sep" />
+          <label className="sr-only" htmlFor="goto-building">
+            Go to building
+          </label>
+          <select
+            id="goto-building"
+            className="input ctl-select"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) goTo(e.target.value as District);
+            }}
+            data-testid="goto-building"
+          >
+            <option value="">Go to…</option>
+            {BUILDINGS.map((b) => (
+              <option key={b.district} value={b.district}>
+                {DISTRICT_LABEL[b.district]}
+              </option>
+            ))}
+          </select>
+          <div className="ctl-menu">
+            <button type="button" className="btn sm ghost" aria-expanded={menu} aria-haspopup="true" onClick={() => setMenu(!menu)} data-testid="atmosphere-btn">
+              ☾ Atmosphere
+            </button>
+            {menu && (
+              <div className="ctl-popover panel glass" role="group" aria-label="Atmosphere">
+                <label className="field">
+                  <span>Lighting</span>
+                  <select className="input" value={cityPrefs.lighting} onChange={(e) => onPrefs({ lighting: e.target.value as LightingMode })} data-testid="lighting-select">
+                    {(Object.keys(LIGHTING_LABEL) as LightingMode[]).map((m) => (
+                      <option key={m} value={m}>
+                        {LIGHTING_LABEL[m]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={cityPrefs.weather === 'rain'} onChange={(e) => onPrefs({ weather: e.target.checked ? 'rain' : 'clear' })} /> Rain
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={cityPrefs.citizens} onChange={(e) => onPrefs({ citizens: e.target.checked })} /> Ambient residents
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={cityPrefs.ambient} onChange={(e) => onPrefs({ ambient: e.target.checked })} /> Sky traffic, twinkles &amp; shooting stars
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={prefs.reducedMotion} onChange={(e) => setPrefs({ reducedMotion: e.target.checked })} /> Reduced motion
+                </label>
+                <p className="hint" style={{ margin: 0 }}>
+                  Weather, light and residents are scenery only — they never represent financial events. Saved per space.
+                </p>
+              </div>
+            )}
+          </div>
+          <span className="ctl-sep" />
+          <button type="button" className="btn sm ghost" aria-pressed={prefs.privacy} onClick={() => setPrefs({ privacy: !prefs.privacy })} title="Hide amounts and account names (P)" data-testid="privacy-toggle">
+            {prefs.privacy ? '◉ Private' : '◎ Privacy'}
+          </button>
+          {observe ? (
+            <>
+              <button type="button" className="btn sm ghost" onClick={followNewest} disabled={agents.length === 0}>
+                Follow courier
+              </button>
+              {following && (
+                <button type="button" className="btn sm ghost" onClick={() => engineRef.current?.follow(null)}>
+                  Unfollow
+                </button>
+              )}
+              <button type="button" className="btn sm ghost" onClick={toggleFullscreen}>
+                ⛶ Fullscreen
+              </button>
+              <button type="button" className="btn sm" onClick={() => setObserve(false)} data-testid="observe-exit">
+                Exit · Esc
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn sm ghost" onClick={() => setObserve(true)} title="Observation mode (O)" data-testid="observe-btn">
+              ◱ Observe
+            </button>
+          )}
+          {following && !observe ? (
             <button type="button" className="btn sm ghost" onClick={() => engineRef.current?.follow(null)}>
               Stop following
             </button>
@@ -161,6 +293,5 @@ export function CityView({ state, onSelect, selected, describe }: Props) {
 }
 
 export function followAgent(id: string) {
-  const e = (window as unknown as { __midasCity?: CityEngine }).__midasCity;
-  e?.follow(id);
+  getCity()?.follow(id);
 }

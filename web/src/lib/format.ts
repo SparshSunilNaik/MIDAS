@@ -1,7 +1,23 @@
-import { currencyInfo, formatMoney, parseAmount, toDecimalString } from '../../../src/core/money.ts';
+import { currencyInfo, formatMoney as exactMoney, parseAmount, toDecimalString } from '../../../src/core/money.ts';
+import { getState } from './store.ts';
 import { MONTH_ABBR, monthLabel } from '../../../src/core/dates.ts';
 
-export { formatMoney, parseAmount, toDecimalString, monthLabel, currencyInfo };
+export { parseAmount, toDecimalString, monthLabel, currencyInfo, exactMoney };
+
+/** Privacy-aware money formatting: in privacy mode amounts are masked (display only). */
+export function formatMoney(minor: number, cur: string, opts: Parameters<typeof exactMoney>[2] = {}): string {
+  if (getState().prefs.privacy) return `${currencyInfo(cur).symbol}•••••`;
+  return exactMoney(minor, cur, opts);
+}
+
+export function isPrivate(): boolean {
+  return getState().prefs.privacy;
+}
+
+/** Mask a name (account, payee) in privacy mode. */
+export function maskName(name: string): string {
+  return getState().prefs.privacy ? `${name.slice(0, 1)}•••` : name;
+}
 
 export const money = (minor: number, cur: string, opts: Parameters<typeof formatMoney>[2] = {}) => formatMoney(minor, cur, opts);
 

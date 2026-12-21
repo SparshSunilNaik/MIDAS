@@ -24,7 +24,7 @@ import { seedShowcase, seedStarterChart } from '../db/showcase.ts';
 import { type AppEnv, body, type Ctx, errorResponse, HttpError, rateLimit } from './http.ts';
 import { registerExtraRoutes } from './routes-extra.ts';
 import { registerFinanceRoutes } from './routes-finance.ts';
-import { SESSION_ABSOLUTE_MS, SHOWCASE_ID, type SystemStore } from './system.ts';
+import { SESSION_ABSOLUTE_MS, SHOWCASE_ID, SystemStore } from './system.ts';
 
 export const COOKIE = 'midas_sid';
 
@@ -193,10 +193,25 @@ export function createApp(opts: AppOptions) {
       await new Promise((r) => setTimeout(r, 400));
       throw new HttpError(401, 'bad_credentials', 'That passphrase is not correct');
     }
+    // never keep a pre-existing session alive across a sign-in (defence against session fixation)
+    const prior = system.session(getCookie(c, COOKIE));
+    if (prior) system.deleteSession(prior.id);
     const last = system.setting('last_space');
     const session = startSession(c, last && system.spaceInfo(last) ? last : SHOWCASE_ID);
     return c.json({ ok: true, csrf: session.csrf });
   });
+
+  app.get('/api/auth/sessions', (c) => c.json({ sessions: system.listSessions(c.get('session').id) }));
+
+  app.delete('/api/auth/sessions/:handle', (c) => {
+    const handle = c.req.param('handle');
+    const mine = SystemStore.handle(c.get('session').id) === handle;
+    if (!system.revokeSession(handle)) throw new HttpError(404, 'not_found', 'Session not found (it may already have expired)');
+    if (mine) deleteCookie(c, COOKIE, { path: '/' });
+    return c.json({ ok: true, signedOut: mine });
+  });
+
+  app.post('/api/auth/sessions/revoke-others', (c) => c.json({ ok: true, revoked: system.revokeOtherSessions(c.get('session').id) }));
 
   app.post('/api/auth/logout', (c) => {
     system.deleteSession(c.get('session').id);

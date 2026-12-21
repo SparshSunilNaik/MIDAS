@@ -11,7 +11,20 @@ by the MIDAS engine, and **no assistant can change your books**: write tools onl
 | **Ollama** (Strategist) | Your local Ollama on loopback | Yes, after you enable it | No API charges; uses your hardware |
 | **Claude Code** (Auditor) | You run `claude` in this repo; it uses MIDAS over MCP | **No** | Your Claude plan / account |
 | **Codex CLI** (Forecaster) | You run `codex` in this repo; MCP | **No** | Your ChatGPT plan or OpenAI key |
-| **OpenCode** (Researcher) | You run `opencode` in this repo; MCP | **No** | Whatever provider you configured |
+| **OpenCode** (Researcher) | You run `opencode` in this repo; MCP | **No** | Project default: local Ollama (`qwen3:4b`), no API cost. Any other provider you pick bills you |
+
+### Verified status (2026-12-22)
+
+| Controller | Status | Evidence |
+|---|---|---|
+| MIDAS Analyst | **Automatically tested** | `tests/integration/ai-council.test.ts`, Playwright AI Council test |
+| Ollama via the MIDAS adapter | **Live-tested** | `qwen3:4b` through the MIDAS HTTP API on a throwaway synthetic showcase: `budget_review` completed in 26.2 s (664 tokens), schema-valid, all checked numbers grounded, 2 pending proposals, 0 rejected. Also verified live: consent gate (403 `ollama_disabled`), uninstalled model (400 `model_missing`), cancellation (`cancelled`). |
+| Claude Code 2.1.322 | **Configured only** | `claude mcp get midas` → "Project config (shared via .mcp.json) · Pending approval". The four `/midas-*` commands are discovered by Claude Code. No model session was run against MIDAS. |
+| Codex CLI 0.167.1 | **Configured only** | The project server and its `enabled_tools` allow-list parse (`codex -c … mcp get midas`). `.codex/config.toml` loads only for trusted projects; this repo was not trusted during the build. No model session was run. |
+| OpenCode 2.1.4 | **Connection verified** | `opencode mcp list` → `midas connected` (18 tools). A live `opencode run --agent midas` with the local `qwen3:4b` (no other provider contacted) made **0 tool calls**: the model replied that it had no access to the tools. This is reported as a local-model limitation, **not** as successful analysis. |
+
+The status shown on each Council portrait comes from the same static evidence map
+(`VERIFICATION` in `src/ai/providers.ts`) — it is updated only with things that were actually run.
 
 ## Why MIDAS does not launch Claude Code, Codex or OpenCode for you
 
@@ -55,7 +68,22 @@ node src/mcp/main.ts          # stdio; logs go to stderr
 
 Environment:
 - `MIDAS_DATA_DIR`: defaults to `~/.midas`.
-- `MIDAS_SPACE`: defaults to `showcase`, the fictional Aurelia demo. To point the tools at your own data, set it to one of your space ids, shown in Settings → Spaces.
+- `MIDAS_SPACE`: defaults to `showcase`, the fictional Aurelia demo. To point the tools at your own data, set it to one of your space ids (shown in Settings → AI & MCP access).
+
+**Space authorization.** One MCP connection exposes exactly one space — the one named by
+`MIDAS_SPACE`; there is no tool that lists or switches spaces. The fictional showcase is always
+available. Any other space is **refused** (exit code 3, message on stderr) until you switch on
+*MCP access* for that space in **Settings → AI & MCP access** (stored as system setting
+`mcp.allow.<spaceId>`; audited). Unknown or path-like ids exit with code 2. The read-only
+`space_info` tool tells the client which space it is connected to and whether it is fictional.
+Covered by `tests/integration/mcp-access.test.ts`.
+
+Example for your own space (after enabling it in Settings):
+
+```bash
+MIDAS_SPACE=spc_xxxxxxxx claude          # macOS / Linux
+$env:MIDAS_SPACE="spc_xxxxxxxx"; claude  # Windows PowerShell
+```
 
 The server identifies the calling client and records proposals with origin `mcp:<client name>`.
 It also exposes one prompt, `midas-monthly-review`.
@@ -93,6 +121,9 @@ cd MIDAS
 codex                  # trust the project when asked; the midas MCP server is then available
 ```
 
+The project config pins an explicit `enabled_tools` allow-list (the 18 MIDAS tools), so a tool
+added to MIDAS later is never exposed to Codex automatically.
+
 Without trusting the project, and without touching `~/.codex/config.toml`, pass the server per
 invocation:
 
@@ -106,19 +137,29 @@ MIDAS does **not** run `codex mcp add` for you: that would write your global con
 
 ### OpenCode
 
-`opencode.json` registers the local MCP server. OpenCode v2 uses the `mcp.servers` shape.
-`.opencode/agent/midas.md` defines a restricted primary agent called `midas`. It disables bash,
-edit, write, patch, webfetch, read, glob, grep, list, task and todo tools. OpenCode v2.1.4 turns
-these into explicit `deny` permissions, verified with `opencode debug agents`.
+`opencode.json` registers the local MCP server (`mcp.servers` shape) and a local **Ollama
+provider** (`@ai-sdk/openai-compatible`, bundled in the OpenCode binary, base URL
+`http://127.0.0.1:11434/v1`). It pins `small_model` to `ollama/qwen3:4b`, and the `midas` agent
+pins `model: ollama/qwen3:4b`, so the MIDAS workflow has no API cost by default. Other agents
+keep your own default model. MIDAS does not change global OpenCode config.
+
+`.opencode/agent/midas.md` defines a restricted primary agent called `midas`. OpenCode 2.1.4
+resolves it with explicit `deny` permissions for shell, edit, webfetch, read, glob, grep, list,
+subagent, todo and browser (`opencode debug agents`). Note: OpenCode 2.1.4 logs
+"ignored unsupported agent fields [temperature, tools]" for this file even though the resolved
+permissions above are present; MCP servers from your *global* OpenCode config are also visible
+to the agent. Treat the agent as a guard-rail, not a sandbox.
 
 ```bash
 cd MIDAS
 opencode               # switch to the "midas" agent (Tab / agent picker)
-opencode run --agent midas "Review my budgets"   # one-shot; bills your configured provider
+opencode run --agent midas "Review my budgets"   # one-shot with local qwen3:4b
 ```
 
-For a no-cost setup, choose an Ollama model as OpenCode's provider in your own OpenCode settings.
-MIDAS does not change global OpenCode config.
+Small local models may not use MCP tools reliably: in the 2026-12-22 run, `qwen3:4b` made no
+tool calls (likely because OpenCode's large system prompt plus 18 tool schemas exceed what a
+4B model with Ollama's default context handles). A larger local model, or a provider you choose
+and pay for, is needed for real OpenCode analysis. Always check that an answer cites tool output.
 
 ## Ollama (local models)
 
@@ -176,7 +217,10 @@ and answers "insufficient evidence" rather than guessing.
 | Ollama adapter | **Simulated** (mocked `fetch`) | `tests/unit/ai-ollama.test.ts`, `ai-council.test.ts`. Covers: request shape, invalid JSON → `invalid_output`, timeout, cancellation, missing model, non-loopback refusal, prompt-injection containment, grounding check |
 | MCP server over stdio | **Automatically tested** | `tests/integration/mcp.test.ts`. Spawns `node src/mcp/main.ts` with the SDK client: tools listed with read-only hints, `get_snapshot` answered, `propose_transaction` → pending with origin `mcp:midas-test`, ledger unchanged |
 | Ollama end-to-end | **Live-tested** (2026-12-22, Ollama 0.40.25, `qwen3:4b`) | Synthetic showcase `budget_review`: model call 25.1 s, 547 tokens, schema-valid, all checked numbers grounded. 1 budget suggestion became a pending proposal; 1 bogus re-categorisation (an account id used as an entry id) was rejected by validation |
-| OpenCode MCP connection | **Live-tested** (no model run) | `opencode mcp list` → `✓ midas connected`. `opencode debug agents` shows the `midas` agent with the deny permissions above |
-| Claude Code project config | **Configured**, recognised | `claude mcp get midas` → "Scope: Project config (shared via .mcp.json)", "Pending approval". No Claude session was run by MIDAS's build |
-| Codex | **Configured** | `.codex/config.toml` is committed (loads only for trusted projects). `codex mcp list` with the `-c` overrides above lists `midas node src/mcp/main.ts … enabled`. No Codex model session was run |
-| Claude Code / Codex / OpenCode model sessions driving MIDAS | **Not live-tested** | Deliberately not run during the build, to avoid subscription or provider usage |
+| Ollama end-to-end through the MIDAS API (v1.0 session) | **Live-tested** (2026-12-22, `qwen3:4b`) | `budget_review`: 26.2 s, 664 tokens, schema-valid, grounded, 2 pending proposals; consent gate, missing model and cancellation verified live |
+| MCP space authorization | **Automatically tested** | `tests/integration/mcp-access.test.ts`: private space refused (exit 3) until enabled; unknown/path-like ids refused (exit 2); `space_info` reports the connected space |
+| OpenCode MCP connection | **Connection verified** (2026-12-22) | `opencode mcp list` → `midas connected`, 18 tools. `opencode debug agents` shows the `midas` agent's deny permissions |
+| OpenCode + local `qwen3:4b` analysis | **Not successful** | `opencode run --agent midas` against a scratch copy (temp data dir) contacted only the local Ollama provider and made **0 tool calls**; the model said it had no access. Not counted as analysis |
+| Claude Code project config | **Configured only** | `claude mcp get midas` → "Scope: Project config (shared via .mcp.json)", "Pending approval"; `/midas-*` commands discovered. No Claude session was run by MIDAS's build |
+| Codex | **Configured only** | `.codex/config.toml` with `enabled_tools` (loads only for trusted projects). `codex -c … mcp get midas` shows the allow-list. No Codex model session was run |
+| Claude Code / Codex model sessions driving MIDAS | **Not live-tested** | Deliberately not run, to avoid subscription or provider usage |

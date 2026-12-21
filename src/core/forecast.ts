@@ -13,6 +13,10 @@
  *    active at once = +20% of the base, not +21%).
  *  - Debt interest per month = round_half_even(balance × APR / 12 / 10 000). The principal part
  *    of a payment is net-worth neutral (asset ↓, liability ↓); only interest reduces net worth.
+ *  - Recurring balance-sheet movements seen in history (e.g. a monthly SIP into an investment
+ *    account, loan principal repayments) continue as `otherFlows`: they move liquid money but
+ *    leave net worth unchanged. A debt plan for a liability replaces that liability's
+ *    historical principal flow so it is not counted twice.
  *  - The uncertainty band is a HEURISTIC: ±σ·√t where σ is the population standard deviation
  *    of historical monthly expenses and t the month index. It is not a confidence interval and
  *    makes no probability claim.
@@ -32,6 +36,13 @@ export interface ForecastBaseline {
   baseExpenseByCategory: { id: string; name: string; monthly: number }[];
   historyExpenseStdDev: number;
   liabilities: { id: string; name: string; balance: number }[];
+  /**
+   * Average monthly movements between liquid accounts and non-liquid balance-sheet accounts
+   * (investment transfers, loan principal, borrowing) that are neither income nor expense.
+   * Negative = money leaving liquid accounts. They change liquid balance but not net worth.
+   * Optional for backwards compatibility (treated as none).
+   */
+  otherLiquidFlows?: { id: string; name: string; monthly: number }[];
 }
 
 const minor = z.number().int().refine((n) => Number.isSafeInteger(n), 'must be a safe integer');
@@ -88,6 +99,8 @@ export interface ForecastRow {
   debtPayments: number;
   debtInterest: number;
   shocks: number;
+  /** Continuing historical balance-sheet transfers (investing, loan principal); negative = outflow. */
+  otherFlows: number;
   net: number;
   liquid: number;
   netWorth: number;
@@ -114,6 +127,7 @@ export interface ForecastSummary {
   totalExpense: number;
   totalDebtPayments: number;
   totalShocks: number;
+  totalOtherFlows: number;
   minLiquid: number;
   minLiquidMonth: string;
   monthsToSavingsTarget: number | null;
@@ -145,7 +159,8 @@ export const FORECAST_FORMULAS: { name: string; expression: string }[] = [
   { name: 'Expense (month t)', expression: 'Σ_category base × (1 + Σ active changeBp / 10 000); + |negative recurring changes|' },
   { name: 'Debt interest', expression: 'round_half_even(balance × APR / 12 / 10 000)' },
   { name: 'Debt payment', expression: 'min(monthlyPayment, balance + interest)' },
-  { name: 'Net (month t)', expression: 'income − expense + shocks − debtPayments' },
+  { name: 'Other liquid flows', expression: 'Σ historical monthly averages of transfers between liquid and non-liquid balance-sheet accounts (investments, loan principal), excluding liabilities covered by a debt plan' },
+  { name: 'Net (month t)', expression: 'income − expense + shocks − debtPayments + otherFlows  (= change in liquid balance)' },
   { name: 'Liquid (month t)', expression: 'liquid(t−1) + net(t)' },
   { name: 'Net worth (month t)', expression: 'netWorth(t−1) + income − expense + shocks − debtInterest' },
   { name: 'Uncertainty band', expression: 'liquid(t) ± round(σ_expense × √(t+1))  — heuristic, not a probability' },
@@ -166,6 +181,8 @@ function project(baseline: ForecastBaseline, spec: ScenarioSpec, knobs: Knobs) {
   const baseIncome = applyBasisPoints(baseline.baseIncome, 10_000 + knobs.incomeFactorBp);
   const cats = baseline.baseExpenseByCategory.map((c) => ({ ...c, monthly: applyBasisPoints(c.monthly, 10_000 + knobs.expenseFactorBp) }));
   const debts = spec.debtPlans.map((d) => ({ ...d, bal: d.balance, interest: 0, paid: 0, payoff: null as string | null, tooLow: false }));
+  const planned = new Set(spec.debtPlans.map((d) => d.liabilityId).filter((x): x is string => !!x));
+  const otherFlow = (baseline.otherLiquidFlows ?? []).filter((f) => !planned.has(f.id)).reduce((s, f) => s + f.monthly, 0);
   let liquid = baseline.startLiquid;
   let netWorth = baseline.startNetWorth;
   let income = baseIncome;
@@ -206,13 +223,13 @@ function project(baseline: ForecastBaseline, spec: ScenarioSpec, knobs: Knobs) {
       debtInterest += interest;
       if (d.bal === 0 && d.payoff === null) d.payoff = month;
     }
-    const net = monthIncome - monthExpense + shocks - debtPayments;
+    const net = monthIncome - monthExpense + shocks - debtPayments + otherFlow;
     liquid += net;
     netWorth += monthIncome - monthExpense + shocks - debtInterest;
     assertMinor(liquid, 'projected liquid');
     assertMinor(netWorth, 'projected net worth');
     const band = Math.round(baseline.historyExpenseStdDev * Math.sqrt(t + 1));
-    rows.push({ month, income: monthIncome, expense: monthExpense, debtPayments, debtInterest, shocks, net, liquid, netWorth, lowBand: liquid - band, highBand: liquid + band });
+    rows.push({ month, income: monthIncome, expense: monthExpense, debtPayments, debtInterest, shocks, otherFlows: otherFlow, net, liquid, netWorth, lowBand: liquid - band, highBand: liquid + band });
   }
   return { rows, debts };
 }
@@ -250,6 +267,15 @@ export function runForecast(baseline: ForecastBaseline, specInput: ScenarioSpecI
     `Projection covers ${spec.months} month(s) starting ${baseline.startMonth}, in ${cur} only (no currency conversion).`,
     `Starting liquid balance ${fm(baseline.startLiquid)} and net worth ${fm(baseline.startNetWorth)} come from posted ledger balances.`,
     `Base monthly income ${fm(baseline.baseIncome)} and base monthly expenses ${fm(baseline.baseExpenseByCategory.reduce((s, c) => s + c.monthly, 0))} are historical averages, assumed constant unless changed below.`,
+    ...(() => {
+      const planned = new Set(spec.debtPlans.map((d) => d.liabilityId).filter(Boolean));
+      const flows = (baseline.otherLiquidFlows ?? []).filter((f) => !planned.has(f.id) && f.monthly !== 0);
+      return flows.length
+        ? [
+            `Historical balance-sheet transfers continue: ${flows.map((f) => `${f.name} ${f.monthly < 0 ? '−' : '+'}${fm(Math.abs(f.monthly))}/month`).join(', ')}. They move liquid money but do not change net worth.`,
+          ]
+        : [];
+    })(),
     spec.incomeGrowthBpPerYear !== 0
       ? `Income changes by ${(spec.incomeGrowthBpPerYear / 100).toFixed(2)}% at each 12-month anniversary (annual step).`
       : 'No income growth is assumed.',
@@ -285,6 +311,7 @@ export function runForecast(baseline: ForecastBaseline, specInput: ScenarioSpecI
       totalExpense,
       totalDebtPayments: sum('debtPayments'),
       totalShocks: sum('shocks'),
+      totalOtherFlows: sum('otherFlows'),
       minLiquid: minRow.liquid,
       minLiquidMonth: minRow.month,
       monthsToSavingsTarget,

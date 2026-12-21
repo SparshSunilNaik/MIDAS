@@ -21,7 +21,10 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "mcp": "node src/mcp/main.ts",
     "midas": "node src/cli/main.ts",
-    "audit:repo": "node scripts/audit-repo.ts"
+    "audit:repo": "node scripts/audit-repo.ts",
+    "build:showcase": "node scripts/build-showcase-data.ts && vite build --config web/vite.showcase.config.ts",
+    "preview:showcase": "node scripts/serve-static.ts web/dist-showcase --base=/MIDAS/",
+    "test:showcase": "playwright test -c playwright.showcase.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",

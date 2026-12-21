@@ -377,8 +377,15 @@ export function ReportsPage() {
             Full backup (JSON)
           </a>
         </div>
+        <div className="notice" role="note" style={{ marginTop: 12 }}>
+          <span>!</span>
+          <span>
+            These files are <strong>unencrypted</strong> and contain your financial records. Keep them out of shared folders, chat apps and public repositories. For a
+            password-protected backup use Settings → Backup → Encrypt.
+          </span>
+        </div>
         <p className="hint" style={{ marginBottom: 0 }}>
-          Exports contain your financial data — store them somewhere private. Text cells that could be
+          Text cells that could be
           interpreted as spreadsheet formulas are neutralised. Backups include a checksum and are restored
           into a new space from Settings, never over an existing one.
         </p>

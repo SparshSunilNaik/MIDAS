@@ -14,6 +14,7 @@ export const WATER_Y = 260;
 
 export type BudgetLamp = 'ok' | 'warning' | 'over' | 'none';
 export type GoalStage = 'seed' | 'sprout' | 'young' | 'mature' | 'complete';
+export type GoalVisual = 'shield' | 'travel' | 'tech' | 'home' | 'bloom';
 
 export interface CityState {
   liquidTier: number; // 0..5
@@ -21,7 +22,7 @@ export interface CityState {
   debtTier: number; // 0..5
   archiveTier: number; // 0..5
   stalls: { label: string; lamp: BudgetLamp }[]; // up to 4
-  goals: { name: string; stage: GoalStage }[]; // up to 4
+  goals: { id?: string; name: string; stage: GoalStage; visual?: GoalVisual }[]; // up to 4
   portfolioTrend: 'up' | 'down' | 'flat' | 'none';
   forecastTrend: 'up' | 'down' | 'flat' | 'none';
   councilOnline: boolean[]; // 4 roles
@@ -428,6 +429,90 @@ export function tree(c: Ctx, cx: number, base: number, stage: GoalStage) {
   }
 }
 
+/** One Savings Garden plot. The visual theme is chosen per goal; growth comes from stored progress. */
+export function plot(c: Ctx, cx: number, base: number, stage: GoalStage, visual: GoalVisual) {
+  const lvl = { seed: 0, sprout: 1, young: 2, mature: 3, complete: 4 }[stage];
+  switch (visual) {
+    case 'home': {
+      // a little house raised course by course
+      r(c, cx - 7, base - 2, 15, 2, '#3A2B1C');
+      r(c, cx - 6, base - 3, 13, 1, '#7A7466'); // foundation
+      if (lvl >= 1) {
+        r(c, cx - 6, base - 9, 1, 6, '#8A6A44');
+        r(c, cx + 6, base - 9, 1, 6, '#8A6A44');
+        r(c, cx - 6, base - 10, 13, 1, '#8A6A44');
+      }
+      if (lvl >= 2) r(c, cx - 5, base - 9, 11, 6, '#B7A58A');
+      if (lvl >= 3) {
+        for (let k = 0; k < 5; k++) r(c, cx - 7 + k, base - 11 - k, 15 - k * 2, 1, k === 4 ? P.coral : '#9C5A52');
+        r(c, cx - 1, base - 7, 3, 4, '#5A4128');
+      }
+      if (lvl >= 4) {
+        r(c, cx + 3, base - 8, 2, 2, P.goldHi); // lit window
+        r(c, cx + 4, base - 16, 2, 3, '#7A7466'); // chimney
+      }
+      break;
+    }
+    case 'tech': {
+      r(c, cx - 5, base - 2, 11, 2, '#2E3550');
+      r(c, cx - 3, base - 3, 7, 1, '#4A5A86'); // circuit soil
+      const crystal = (x: number, h: number, col: string) => {
+        for (let k = 0; k < h; k++) r(c, cx + x - (k > h - 3 ? 0 : 1), base - 3 - k, k > h - 3 ? 1 : 3, 1, col);
+      };
+      if (lvl === 0) r(c, cx, base - 4, 1, 1, P.cyan);
+      if (lvl >= 1) crystal(-2, 4, '#4FA3B8');
+      if (lvl >= 1) crystal(2, 3, '#4FA3B8');
+      if (lvl >= 2) crystal(0, 8, P.cyan);
+      if (lvl >= 3) {
+        crystal(0, 13, '#9BEAF5');
+        r(c, cx - 4, base - 6, 1, 3, P.cyanLo);
+        r(c, cx + 4, base - 7, 1, 4, P.cyanLo);
+      }
+      if (lvl >= 4) r(c, cx, base - 17, 1, 2, P.goldHi);
+      break;
+    }
+    default: {
+      tree(c, cx, base, stage);
+      if (visual === 'shield' && lvl >= 2) {
+        // protective oak: a gold-rimmed shield on the trunk
+        r(c, cx - 2, base - 9, 4, 3, P.goldLo);
+        r(c, cx - 1, base - 9, 2, 3, P.blue);
+        r(c, cx - 1, base - 6, 2, 1, P.goldLo);
+      }
+      if (visual === 'travel' && lvl >= 2) {
+        // paper lantern hanging from a branch
+        r(c, cx + 5, base - 16, 1, 3, '#6B4E2E');
+        r(c, cx + 4, base - 13, 3, 3, P.amber);
+        r(c, cx + 5, base - 12, 1, 1, P.goldHi);
+      }
+      if (visual === 'travel' && lvl >= 4) {
+        // a paper plane heading off on the trip
+        r(c, cx - 8, base - 26, 4, 1, '#F2F0EA');
+        r(c, cx - 7, base - 25, 2, 1, '#A8B5C9');
+      }
+    }
+  }
+  if (lvl >= 4) {
+    // completed: a small gold pennant and flowers
+    r(c, cx + 7, base - 14, 1, 12, '#C9CFDC');
+    r(c, cx + 8, base - 14, 4, 1, P.gold);
+    r(c, cx + 8, base - 13, 3, 1, P.gold);
+    r(c, cx + 8, base - 12, 2, 1, P.goldLo);
+    for (const [dx, col] of [
+      [-6, P.coral],
+      [-3, P.violet],
+      [3, P.goldHi],
+    ] as const)
+      r(c, cx + dx, base - 3, 1, 1, col);
+  }
+}
+
+/** World-space rectangles of the four garden plots (for click/keyboard inspection). */
+export function gardenPlots(): { index: number; x: number; y: number; w: number; h: number }[] {
+  const g = BUILDINGS.find((b) => b.district === 'savings')!;
+  return [0, 1, 2, 3].map((i) => ({ index: i, x: g.x + 16 + i * 27 - 11, y: BASE - 34, w: 22, h: 34 }));
+}
+
 const savingsGarden: Building = {
   district: 'savings',
   label: 'Savings Garden',
@@ -454,7 +539,7 @@ const savingsGarden: Building = {
       r(c, cx - 9, H - 10, 19, 4, '#3A2B1C');
       r(c, cx - 9, H - 10, 19, 1, '#5A4128');
       const g = goals[i];
-      if (g) tree(c, cx, H - 8, g.stage);
+      if (g) plot(c, cx, H - 8, g.stage, g.visual ?? 'bloom');
     }
     // gate
     r(c, 52, H - 16, 10, 10, '#0B1020');
@@ -742,3 +827,99 @@ export function paintLamps(c: Ctx, t: number) {
     }
   }
 }
+
+// ------------------------------------------------------------------------------- lighting
+
+export type LightingMode = 'night' | 'day' | 'auto' | 'cycle';
+
+export interface SkyLook {
+  top: string;
+  mid: string;
+  low: string;
+  horizon: string;
+  stars: number; // 0..1
+  planet: number; // 0..1
+  lights: number; // window / lamp intensity 0..1
+  tint: [number, number, number, number]; // grade over buildings (rgba, a 0..1)
+  water: string;
+}
+
+type Key = [hour: number, look: SkyLook];
+const NIGHT: SkyLook = { top: '#04060E', mid: '#0A1024', low: '#141B3A', horizon: '#1D2142', stars: 1, planet: 1, lights: 1, tint: [0, 0, 0, 0], water: '#060A17' };
+const KEYS: Key[] = [
+  [0, NIGHT],
+  [4.6, NIGHT],
+  [5.6, { top: '#151a3e', mid: '#3d3466', low: '#8a5a78', horizon: '#e39a7c', stars: 0.35, planet: 0.85, lights: 0.75, tint: [255, 160, 140, 0.1], water: '#121630' }],
+  [6.8, { top: '#2f5590', mid: '#6f8fc4', low: '#d9b4a0', horizon: '#f3d2a6', stars: 0, planet: 0.45, lights: 0.25, tint: [210, 205, 235, 0.16], water: '#1f3557' }],
+  [9, { top: '#2f66b0', mid: '#6ea3dc', low: '#a9cdea', horizon: '#d8ebf5', stars: 0, planet: 0.3, lights: 0.06, tint: [178, 206, 240, 0.3], water: '#2a5078' }],
+  [15.5, { top: '#2f66b0', mid: '#6ea3dc', low: '#a9cdea', horizon: '#d8ebf5', stars: 0, planet: 0.3, lights: 0.06, tint: [178, 206, 240, 0.3], water: '#2a5078' }],
+  [17.6, { top: '#3a5795', mid: '#9a8aa8', low: '#e2a27a', horizon: '#f6c27a', stars: 0, planet: 0.45, lights: 0.35, tint: [255, 185, 120, 0.16], water: '#2c3456' }],
+  [19, { top: '#161a44', mid: '#47336a', low: '#9a4f6a', horizon: '#e5876a', stars: 0.45, planet: 0.85, lights: 0.85, tint: [255, 130, 120, 0.08], water: '#111530' }],
+  [20.3, NIGHT],
+  [24, NIGHT],
+];
+
+function hex(h: string): [number, number, number] {
+  return [Number.parseInt(h.slice(1, 3), 16), Number.parseInt(h.slice(3, 5), 16), Number.parseInt(h.slice(5, 7), 16)];
+}
+function mixHex(a: string, b: string, k: number): string {
+  const x = hex(a);
+  const y = hex(b);
+  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * k).toString(16).padStart(2, '0')).join('')}`;
+}
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Interpolated sky & grade for a fractional hour (0–24). */
+export function skyAt(hour: number): SkyLook {
+  const h = ((hour % 24) + 24) % 24;
+  let i = 0;
+  while (i < KEYS.length - 1 && KEYS[i + 1]![0] <= h) i++;
+  const [h0, a] = KEYS[i]!;
+  const [h1, b] = KEYS[Math.min(i + 1, KEYS.length - 1)]!;
+  const k = h1 === h0 ? 0 : (h - h0) / (h1 - h0);
+  return {
+    top: mixHex(a.top, b.top, k),
+    mid: mixHex(a.mid, b.mid, k),
+    low: mixHex(a.low, b.low, k),
+    horizon: mixHex(a.horizon, b.horizon, k),
+    stars: lerp(a.stars, b.stars, k),
+    planet: lerp(a.planet, b.planet, k),
+    lights: lerp(a.lights, b.lights, k),
+    tint: [lerp(a.tint[0], b.tint[0], k), lerp(a.tint[1], b.tint[1], k), lerp(a.tint[2], b.tint[2], k), lerp(a.tint[3], b.tint[3], k)],
+    water: mixHex(a.water, b.water, k),
+  };
+}
+
+/** Stars and the ringed planet on a transparent layer (drawn with variable opacity). */
+export function paintCelestial(c: Ctx, which: 'stars' | 'planet') {
+  if (which === 'stars') {
+    const rand = rng(7);
+    for (let i = 0; i < 160; i++) {
+      const x = Math.floor(rand() * WORLD_W);
+      const y = Math.floor(rand() * 150);
+      const b = rand();
+      c.fillStyle = b > 0.92 ? '#FFF4D6' : b > 0.7 ? '#A8B5C9' : '#4A5675';
+      c.fillRect(x, y, 1, 1);
+    }
+    return;
+  }
+  const px = 470;
+  const py = 58;
+  disc(c, px, py, 17, '#1E2340');
+  disc(c, px + 1, py - 1, 16, '#2E3358');
+  disc(c, px + 3, py - 3, 13, '#3A406B');
+  for (let y = -16; y <= 16; y++) {
+    const half = Math.floor(Math.sqrt(16 * 16 - y * y));
+    c.fillStyle = 'rgba(232,193,118,0.20)';
+    c.fillRect(px + half - 4, py + y, 4, 1);
+  }
+  for (let i = -34; i <= 34; i++) {
+    const y = Math.round(py + i * 0.18 + Math.sqrt(Math.max(0, 1 - (i / 34) ** 2)) * 5);
+    if (i > -14 && i < 14 && y < py + 4) continue;
+    c.fillStyle = Math.abs(i) > 28 ? 'rgba(232,193,118,0.45)' : 'rgba(232,193,118,0.8)';
+    c.fillRect(px + i, y, 1, 1);
+  }
+}
+
+export const PROMENADE_Y = BASE + 3;
+export { disc as drawDisc };

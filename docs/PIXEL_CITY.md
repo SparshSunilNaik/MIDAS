@@ -35,6 +35,48 @@ Six agent types are hand-authored as 12 × 14 sprites, each with a distinct silh
 
 `journeyForEvent` (`src/core/city.ts`) maps each persisted event type to an agent, origin district, destination district and parcel colour. Unit tests cover the main routes.
 
+## Living city (v1.0)
+
+Everything in this section is **scenery**. None of it represents a financial event, and none of it can create one.
+
+| Feature | Where | Behaviour |
+|---|---|---|
+| Lighting | Atmosphere menu → Lighting (`setLighting`) | **Night (classic)** is the default and the approved look. **Day**, **Local time** (follows the computer clock; dawn ≈ 05:00–07:00, dusk ≈ 17:30–20:00) and **Cinematic cycle** (a full day in four minutes of animation time) are optional. Implemented as interpolated keyframes in `skyAt(hour)` (`web/src/city/world.ts`): sky gradient, star and planet opacity, window/lamp intensity, a colour grade over buildings, and water colour. |
+| Weather | Atmosphere → Rain | 150 bounded rain streaks plus ripples on the water; slightly dims the scene. Static in reduced motion. |
+| Sky life | Atmosphere → Sky traffic… | Air traffic lanes, twinkling stars, an occasional shooting star (every 18–48 s of animation time, night only). |
+| Residents | Atmosphere → Ambient residents | Up to **four** muted citizens (`citizen1–3` sprites, dim visors, no parcels, no amount tags) wander between doors, visit the market and rest at the waterfront. Selecting one shows “Scenery · no financial meaning”. Frozen in reduced motion. |
+
+Preferences are stored **per space** in the space's `meta` table (`city_prefs`) through `GET/PUT /api/city`, so the showcase and each personal city keep their own lighting. The city name is also per space.
+
+## Couriers and celebrations
+
+Each courier type has a fictional persona (`web/src/city/personas.ts`) — Oro (gold courier), Bram (blue archivist), Fern (green gardener), Vela (violet analyst), Ash (amber inspector), Quill (silver researcher) — and its own cargo silhouette: box, scroll, seed pouch, orb, clipboard, folio. While waiting for the ledger they tap a foot with a “…” bubble; on failure they set the parcel down undelivered and show “!”.
+
+Arrival effects come from `Journey.celebrate`, which `journeyForEvent` derives **only from the persisted event type and payload**:
+
+| Event | Effect |
+|---|---|
+| `entry.posted` / `recurring.posted` | gold sparkle |
+| `goal.contributed` with a stage change (`stageFrom ≠ stageTo`) | blossoms rise |
+| `goal.completed` | gold pennant is planted |
+| `ai.report` (completed) | researcher holds up the report · failed report → “!” alert |
+| `scenario.run` | violet orbit ring |
+| `reconcile.updated` with `status: reconciled` | inspector's ✓ badge (cleared-only updates: no celebration) |
+| `import.committed` | crates stacked beside the inspector |
+| `backup.created` | archivist seals a vault |
+| `budget.alert` | amber “!” — an alert, never a celebration |
+
+The inspector shows the persona, status, origin → destination, the event id, the journal entry link, and **earlier deliveries**: the real recorded events of that courier type from the activity feed. Personas are decorative; financial facts come only from events.
+
+## Savings Garden
+
+Each goal gets a plot whose art follows its theme (`goal.theme`, default `auto` = inferred from the name): **shield** protective oak, **travel** lantern tree (paper plane when complete), **tech** crystal plant, **home** a little house built course by course (foundation → frame → walls → roof → lit window), **bloom** blossom tree. Growth stage comes from stored progress (seed < 10 % ≤ sprout < 35 % ≤ young < 70 % ≤ mature < 100 % ≤ complete); completed plots get a pennant and flowers. Plots are clickable (and selectable from the Savings Garden inspector); the goal inspector shows target, allocated, remaining, progress, deadline, earmarked account and the latest contributions.
+
+## Observation and privacy modes
+
+- **Observation mode** (`O`, or ◱ Observe): hides the navigation and financial panels and gives the whole screen to the city, with a floating toolbar (zoom, reset, pause, speed, go to building, atmosphere, privacy, follow newest courier, fullscreen, exit). `Esc` returns.
+- **Privacy mode** (`P`, or the eye in the top bar): masks every amount rendered through the shared formatter (`₹•••••`), courier amount tags, activity titles and account names in the city inspectors. It is a display mask only — data is unchanged.
+
 ## Truthful event model
 
 1. **Pending.** The composer dispatches a courier *before* the request. It waits at the origin with a "…" bubble, and its tag reads "Awaiting ledger…".
@@ -44,6 +86,10 @@ Six agent types are hand-authored as 12 × 14 sprites, each with a distinct silh
 5. **External events** (imports, recurring auto-post, MCP proposals, other tabs) arrive through the event poller and are animated once per event ID.
 
 Showcase data is labelled "Showcase · fictional data" on the city page.
+
+## Interaction (additions)
+
+The bottom toolbar also has **Go to…** (keyboard-accessible list of all nine buildings — useful when panels cover part of the skyline). Both city panels — *Dispatch a courier* and *Activity/Inspector* — collapse independently and remember their state.
 
 ## Interaction
 

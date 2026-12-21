@@ -28,7 +28,8 @@ export function LedgerPage() {
   const [kind, setKind] = useState('');
   const [page, setPage] = useState(0);
   const [recMode, setRecMode] = useState(false);
-  const [newAcct, setNewAcct] = useState(false);
+  const [newAcct, setNewAcct] = useState(search.get('new') === 'account');
+  const today = useStore((st) => st.auth.today);
   const [journal, setJournal] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [debounced, setDebounced] = useState('');
@@ -121,6 +122,50 @@ export function LedgerPage() {
                 <span>Search</span>
                 <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Description, payee, memo or entry ID" data-testid="ledger-search" />
               </label>
+              <div className="field">
+                <span>Period</span>
+                <select
+                  className="input"
+                  aria-label="Date range"
+                  style={{ width: 150 }}
+                  value=""
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const m = today.slice(0, 7);
+                    const [y, mo] = m.split('-').map(Number) as [number, number];
+                    const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+                    const daysAgo = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+                    const end = (mm: string) => {
+                      const [yy, mn] = mm.split('-').map(Number) as [number, number];
+                      return `${mm}-${String(new Date(Date.UTC(yy, mn, 0)).getUTCDate()).padStart(2, '0')}`;
+                    };
+                    if (v === 'month') {
+                      setFrom(`${m}-01`);
+                      setTo(today);
+                    } else if (v === 'last') {
+                      setFrom(`${prev}-01`);
+                      setTo(end(prev));
+                    } else if (v === '90') {
+                      setFrom(daysAgo(89));
+                      setTo(today);
+                    } else if (v === 'ytd') {
+                      setFrom(`${today.slice(0, 4)}-01-01`);
+                      setTo(today);
+                    } else if (v === 'all') {
+                      setFrom('');
+                      setTo('');
+                    }
+                  }}
+                  data-testid="period-preset"
+                >
+                  <option value="">Quick range…</option>
+                  <option value="month">This month</option>
+                  <option value="last">Last month</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="ytd">Year to date</option>
+                  <option value="all">All time</option>
+                </select>
+              </div>
               <label className="field" style={{ width: 150 }}>
                 <span>From</span>
                 <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />

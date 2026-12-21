@@ -11,6 +11,7 @@ MIDAS implements real double-entry bookkeeping. Entries record what *you* tell M
 | Parsing never rounds | `parseAmount("1,23,456.78","INR") = 12345678`; `"1.234"` in INR is rejected; trailing zeros beyond precision are accepted |
 | Explicit rounding | `divRound` (BigInt) with `half-even` (default), `half-up`, `floor`, `ceil`, `trunc`; `applyBasisPoints`, `mulRatio`, `allocateEvenly` (largest remainder, sums exactly) |
 | Formatting | Indian grouping for INR (`₹1,23,456.78`), western grouping elsewhere; minus sign `−`; abbreviations (L/Cr, K/M/B) are display-only |
+| Per-amount ceiling (v1.0) | `MAX_AMOUNT_MINOR` = 10^14 minor units per amount (parsing, journal lines, budgets, goals); error `amount_too_large`. Keeps aggregates exact below 2^53; node:sqlite raises `ERR_OUT_OF_RANGE` rather than rounding beyond that |
 | Quantities and unit prices | Decimal strings scaled to 8 places as BigInt (`parseDecimal`, `holdingValue` rounds half-even once) |
 
 ## Accounts
@@ -31,6 +32,7 @@ Natural balance: assets and expenses are debit-normal; liabilities, equity and i
 |---|---|---|
 | Income | receiving asset (or liability) | income category |
 | Expense | expense category | paying asset or liability (e.g. credit card) |
+| Refund (v1.0) | receiving asset or liability (e.g. card) | the expense category being refunded — reduces spending, never income |
 | Transfer | destination asset/liability | source asset/liability |
 | Borrow | receiving asset | liability |
 | Repayment | liability (principal) + interest expense category (optional split) | paying asset |
@@ -74,6 +76,23 @@ Each entry stores: ID, sequence, creation/posting timestamps, transaction date, 
 ## Reconciliation
 
 Line status (`uncleared` → `cleared` → `reconciled`, with an optional statement date) is stored in `line_reconciliation`, not on the line itself. `reconciliationSummary` reports reconciled, cleared and uncleared natural-sign totals. The UI (Ledger → account → Reconcile) compares a statement balance with the cleared + reconciled total.
+
+## Audit (v1.0)
+
+See [FINANCIAL_MODELS.md → Audit (v1.0)](FINANCIAL_MODELS.md#audit-v10) for the twelve audit questions and their evidence.
+
+Upgrade verification against genuine v0.9.0 artefacts lives in `tests/fixtures/v0.9.0/`: SQL dumps of a showcase space and a personal-style space, a v0.9.0 backup, and `expected.json`. They were all produced by running the `v0.9.0` tag's own code with a fixed date of 2026-12-22. `tests/integration/migration-v090.test.ts` rebuilds both databases at schema v1 and opens them with the current code. It then checks:
+- user_version 2, and that the migration is additive (`goals.theme` defaults to `auto`; a `templates` table is added);
+- every table's row count, every account balance, the latest event, budgets including rollover, goals, recurring `next_due`, import batches and portfolio values are identical to v0.9.0's own results;
+- immutability triggers still hold after the upgrade, and reopening is a no-op.
+
+The v0.9.0 backup restores into a new space with identical balances. Hostile backups are all rejected with no file left behind:
+- truncated JSON, a wrong checksum, or a newer schema version;
+- an unknown table or column, or a 1 MB+ string;
+- an unbalanced entry or a reference to a missing account;
+- a non-finite number.
+
+A failed restore through the HTTP route registers no space. `__proto__` keys are currently dropped silently rather than rejected; they never pollute prototypes or reach the database.
 
 ## Integrity checks (`verifyIntegrity`)
 

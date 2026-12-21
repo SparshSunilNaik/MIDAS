@@ -3,15 +3,20 @@
  *   npm run midas -- spaces
  *   npm run midas -- verify [spaceId]
  *   npm run midas -- balances [spaceId]
- *   npm run midas -- backup [spaceId] [--out file.json]
+ *   npm run midas -- backup [spaceId] [--out file.json] [--encrypt]
+ *     --encrypt reads the passphrase from MIDAS_BACKUP_PASSPHRASE (≥ 10 chars) and writes an
+ *     scrypt + AES-256-GCM encrypted backup instead of plaintext JSON.
  * Uses MIDAS_DATA_DIR (default ~/.midas). Safe to run while the server is running (SQLite WAL).
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { formatMoney } from '../core/money.ts';
-import { backupFileName, createBackup, serializeBackup } from '../db/backup.ts';
+import { backupFileName, createBackup, encryptBackup, serializeBackup } from '../db/backup.ts';
 import { SystemStore } from '../server/system.ts';
+
+// new files (databases, WAL/SHM, backups) are created owner-only: 0600 files, 0700 folders
+if (process.platform !== 'win32') process.umask(0o077);
 
 const dataDir = process.env.MIDAS_DATA_DIR || join(homedir(), '.midas');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -19,10 +24,11 @@ const flag = (name: string) => {
   const i = rest.indexOf(name);
   return i >= 0 ? rest[i + 1] : undefined;
 };
-const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1]!.startsWith('--')));
+const VALUE_FLAGS = new Set(['--out']);
+const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.has(rest[i - 1]!)));
 
 if (!cmd || cmd === 'help' || cmd === '--help') {
-  console.log('Usage: npm run midas -- <spaces | verify [space] | balances [space] | backup [space] [--out file]>');
+  console.log('Usage: npm run midas -- <spaces | verify [space] | balances [space] | backup [space] [--out file] [--encrypt]>');
   process.exit(0);
 }
 if (!existsSync(join(dataDir, 'system.db'))) {
@@ -62,18 +68,29 @@ try {
     }
     case 'backup': {
       const { info, space } = pick();
-      const out = flag('--out') ?? backupFileName();
+      const encrypt = rest.includes('--encrypt');
+      const out = flag('--out') ?? (encrypt ? backupFileName().replace(/\.json$/, '.encrypted.json') : backupFileName());
       if (existsSync(out)) throw new Error(`${out} already exists — choose another --out path`);
+      const pass = process.env.MIDAS_BACKUP_PASSPHRASE ?? '';
+      if (encrypt && pass.length < 10) throw new Error('Set MIDAS_BACKUP_PASSPHRASE (at least 10 characters) to write an encrypted backup');
       const b = createBackup(space);
-      writeFileSync(out, serializeBackup(b), { flag: 'wx', mode: 0o600 });
-      space.audit('user', 'backup.created', 'space', info.id, { via: 'cli', checksum: b.checksum });
-      console.log(`Backup of "${info.name}" written to ${out} (checksum ${b.checksum.slice(0, 12)}…). It contains your financial records — keep it private.`);
+      writeFileSync(out, encrypt ? JSON.stringify(encryptBackup(b, pass)) : serializeBackup(b), { flag: 'wx', mode: 0o600 });
+      space.audit('user', 'backup.created', 'space', info.id, { via: 'cli', checksum: b.checksum, encrypted: encrypt });
+      space.emit('backup.created', null, { description: `Backup created${encrypt ? ' (encrypted)' : ''}`, encrypted: encrypt });
+      console.log(
+        encrypt
+          ? `Encrypted backup of "${info.name}" written to ${out}. Keep the passphrase safe — it cannot be recovered.`
+          : `Backup of "${info.name}" written to ${out} (checksum ${b.checksum.slice(0, 12)}…). It is NOT encrypted and contains your financial records — keep it private, or use --encrypt.`,
+      );
       break;
     }
     default:
       console.error(`Unknown command "${cmd}". Try: npm run midas -- help`);
       process.exitCode = 1;
   }
+} catch (e) {
+  console.error(`midas: ${(e as Error).message}`);
+  process.exitCode = 1;
 } finally {
   system.close();
 }

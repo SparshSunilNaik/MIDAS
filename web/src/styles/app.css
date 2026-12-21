@@ -1305,3 +1305,158 @@ table.ledger td.amt {
 table.ledger td.num {
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- v1.0 city controls */
+.ctl-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-2);
+  flex: none;
+}
+.seg .seg-xs {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+.ctl-select {
+  height: 28px;
+  width: auto;
+  font-size: 12px;
+  padding-right: 26px;
+  background-position:
+    calc(100% - 14px) 12px,
+    calc(100% - 9px) 12px;
+}
+.ctl-menu {
+  position: relative;
+}
+.ctl-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  z-index: 10;
+}
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--gold);
+  cursor: pointer;
+  font: inherit;
+}
+.linkish:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.welcome {
+  max-width: 380px;
+  padding: 14px 16px;
+}
+.welcome-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.city-vignette.day {
+  opacity: 0.45;
+}
+.city-stage .city-controls {
+  flex-wrap: wrap;
+  max-width: calc(100vw - 420px);
+}
+
+/* observation mode: distraction-free city */
+html[data-observe='1'] .topbar,
+html[data-observe='1'] .mobile-nav {
+  display: none;
+}
+.city-stage.observing {
+  height: 100vh;
+}
+.hud-observe {
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+}
+.hud-observe .city-controls {
+  max-width: calc(100vw - 32px);
+  justify-content: center;
+}
+.observe-title {
+  top: 26px;
+  left: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.observe-title .display {
+  font-size: 40px;
+  line-height: 1;
+}
+.hud-observe-inspector {
+  top: 22px;
+  right: 22px;
+  width: 340px;
+}
+
+@media (max-width: 900px) {
+  .city-stage .city-controls {
+    max-width: none;
+  }
+  .city-stage.observing {
+    height: 100vh;
+    min-height: 100vh;
+  }
+  .city-stage.observing .hud-observe {
+    display: block;
+  }
+  .hud-observe-inspector {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+  background: rgba(6, 9, 18, 0.6);
+}
+.city-controls select.ctl-select {
+  width: auto;
+  min-width: 112px;
+}
+.city-stage .city-controls {
+  flex-wrap: nowrap;
+}
+@media (max-width: 1280px) {
+  .city-stage .city-controls {
+    flex-wrap: wrap;
+  }
+}

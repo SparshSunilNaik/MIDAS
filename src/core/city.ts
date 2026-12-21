@@ -79,6 +79,7 @@ export const EVENT_TYPES = [
   'scenario.run',
   'reconcile.updated',
   'space.restored',
+  'backup.created',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -115,12 +116,16 @@ export interface EventPayload {
   [k: string]: unknown;
 }
 
+export type Celebration = 'sparkle' | 'bloom' | 'flag' | 'document' | 'orbit' | 'check' | 'crates' | 'vault' | 'alert' | 'none';
+
 export interface Journey {
   agent: AgentKind;
   from: District;
   to: District;
   parcel: 'gold' | 'blue' | 'green' | 'violet' | 'amber' | 'silver' | 'coral';
   label: string;
+  /** Arrival effect. Always derived from the persisted event type — never decorative guesswork. */
+  celebrate?: Celebration;
 }
 
 /** Decide which agent travels where for a persisted domain event. Null → no journey. */
@@ -151,33 +156,42 @@ export function journeyForEvent(e: Pick<DomainEvent, 'type' | 'payload'>): Journ
       const parcel = p.kind === 'expense' ? 'coral' : p.kind === 'opening' ? 'blue' : p.kind === 'refund' ? 'green' : 'gold';
       const agent = p.kind === 'opening' ? 'archivist' : 'courier';
       // An opening balance is filed from the archive (equity) to the account's building.
-      if (fromD === toD) return { agent, from: 'archive', to: toD, parcel, label };
-      return { agent, from: fromD, to: toD, parcel, label };
+      if (fromD === toD) return { agent, from: 'archive', to: toD, parcel, label, celebrate: 'sparkle' };
+      return { agent, from: fromD, to: toD, parcel, label, celebrate: 'sparkle' };
     }
     case 'entry.reversed':
-      return { agent: 'archivist', from: 'archive', to: toD ?? fromD ?? 'treasury', parcel: 'blue', label: 'Reversal filed' };
+      return { agent: 'archivist', from: 'archive', to: toD ?? fromD ?? 'treasury', parcel: 'blue', label: 'Reversal filed', celebrate: 'check' };
     case 'goal.contributed':
-      return { agent: 'gardener', from: 'treasury', to: 'savings', parcel: 'green', label: 'Savings earmarked' };
+      return {
+        agent: 'gardener',
+        from: 'treasury',
+        to: 'savings',
+        parcel: 'green',
+        label: p.stageFrom && p.stageTo && p.stageFrom !== p.stageTo ? `Garden grew: ${String(p.stageTo)}` : 'Savings earmarked',
+        celebrate: p.stageFrom && p.stageTo && p.stageFrom !== p.stageTo ? 'bloom' : 'sparkle',
+      };
     case 'goal.withdrawn':
-      return { agent: 'gardener', from: 'savings', to: 'treasury', parcel: 'green', label: 'Earmark released' };
+      return { agent: 'gardener', from: 'savings', to: 'treasury', parcel: 'green', label: 'Earmark released', celebrate: 'none' };
     case 'goal.completed':
-      return { agent: 'gardener', from: 'treasury', to: 'savings', parcel: 'gold', label: 'Goal completed' };
+      return { agent: 'gardener', from: 'treasury', to: 'savings', parcel: 'gold', label: 'Goal completed', celebrate: 'flag' };
     case 'budget.alert':
-      return { agent: 'inspector', from: 'archive', to: 'expenses', parcel: 'amber', label: 'Budget alert' };
+      return { agent: 'inspector', from: 'archive', to: 'expenses', parcel: 'amber', label: 'Budget alert', celebrate: 'alert' };
     case 'import.committed':
-      return { agent: 'inspector', from: 'treasury', to: 'archive', parcel: 'amber', label: 'Import filed' };
+      return { agent: 'inspector', from: 'treasury', to: 'archive', parcel: 'amber', label: 'Import filed', celebrate: 'crates' };
     case 'import.rolled_back':
-      return { agent: 'archivist', from: 'archive', to: 'treasury', parcel: 'blue', label: 'Import rolled back' };
+      return { agent: 'archivist', from: 'archive', to: 'treasury', parcel: 'blue', label: 'Import rolled back', celebrate: 'none' };
     case 'ai.report':
-      return { agent: 'researcher', from: 'archive', to: 'council', parcel: 'silver', label: 'Report delivered' };
+      return { agent: 'researcher', from: 'archive', to: 'council', parcel: 'silver', label: 'Report delivered', celebrate: p.status === 'completed' || p.status === undefined ? 'document' : 'alert' };
     case 'ai.proposal':
-      return { agent: 'researcher', from: 'council', to: 'archive', parcel: 'silver', label: 'Proposal awaiting approval' };
+      return { agent: 'researcher', from: 'council', to: 'archive', parcel: 'silver', label: 'Proposal awaiting approval', celebrate: 'none' };
     case 'proposal.decided':
-      return { agent: 'archivist', from: 'council', to: 'archive', parcel: 'blue', label: 'Proposal decided' };
+      return { agent: 'archivist', from: 'council', to: 'archive', parcel: 'blue', label: 'Proposal decided', celebrate: 'check' };
     case 'scenario.run':
-      return { agent: 'analyst', from: 'archive', to: 'forecast', parcel: 'violet', label: 'Scenario computed' };
+      return { agent: 'analyst', from: 'archive', to: 'forecast', parcel: 'violet', label: 'Scenario computed', celebrate: 'orbit' };
     case 'reconcile.updated':
-      return { agent: 'inspector', from: 'archive', to: 'treasury', parcel: 'amber', label: 'Reconciliation updated' };
+      return { agent: 'inspector', from: 'archive', to: 'treasury', parcel: 'amber', label: p.status === 'reconciled' ? 'Reconciled' : 'Reconciliation updated', celebrate: p.status === 'reconciled' ? 'check' : 'none' };
+    case 'backup.created':
+      return { agent: 'archivist', from: 'archive', to: 'treasury', parcel: 'blue', label: 'Backup sealed', celebrate: 'vault' };
     case 'space.restored':
       return null;
   }

@@ -28,7 +28,57 @@ export interface ControllerStatus {
   workflows: string[];
   models?: { name: string; parameterSize: string | null }[];
   detail?: string;
+  /** What data leaves this machine (or doesn't) when this controller is used. */
+  privacy: string;
+  /** Truthful, dated record of how far this integration has actually been verified. */
+  verification: Verification;
 }
+
+export type VerificationStatus = 'automated-tests' | 'live-tested' | 'connection-verified' | 'configured-only';
+
+export interface Verification {
+  status: VerificationStatus;
+  label: string;
+  date: string;
+  evidence: string;
+}
+
+/**
+ * Static evidence log. Update ONLY with things that were actually run. "Configured only" means
+ * the project files exist and the CLI parses them — no model session was run against MIDAS.
+ */
+export const VERIFICATION: Record<ControllerId, Verification> = {
+  analyst: {
+    status: 'automated-tests',
+    label: 'Automatically tested',
+    date: '2026-12-22',
+    evidence: 'Deterministic; covered by tests/integration/ai-council.test.ts and the Playwright AI Council test.',
+  },
+  ollama: {
+    status: 'live-tested',
+    label: 'Live-tested',
+    date: '2026-12-22',
+    evidence: 'qwen3:4b through the MIDAS API on a synthetic showcase: budget review completed in 26.2 s (664 tokens), schema-valid, all checked numbers grounded, 2 pending proposals; cancel, consent gate and missing-model paths verified.',
+  },
+  'claude-code': {
+    status: 'configured-only',
+    label: 'Configured only',
+    date: '2026-12-22',
+    evidence: 'Claude Code 2.1.322 reads .mcp.json ("Project config, pending approval") and discovers the four /midas-* commands. No model session was run against MIDAS from this build.',
+  },
+  codex: {
+    status: 'configured-only',
+    label: 'Configured only',
+    date: '2026-12-22',
+    evidence: 'codex-cli 0.167.1 parses the MIDAS server and its enabled_tools allow-list (codex mcp get with -c overrides). Project config loads only in trusted projects. No model session was run.',
+  },
+  opencode: {
+    status: 'connection-verified',
+    label: 'Connection verified',
+    date: '2026-12-22',
+    evidence: 'opencode 2.1.4: "midas connected" with 18 tools; midas agent denies shell/edit/read/web. A live run with local qwen3:4b made 0 tool calls (the model replied it had no access), so no OpenCode analysis is claimed.',
+  },
+};
 
 function probe(cmd: string): { installed: boolean; version: string | null } {
   try {
@@ -82,6 +132,8 @@ export async function controllerStatuses(opts: { ollamaEnabled: boolean; ollamaM
       configFiles: [],
       commands: [],
       workflows: [...READ_WORKFLOWS, 'Answer keyword questions', 'Propose budget adjustments (pending approval)'],
+      privacy: 'Nothing leaves this computer: the analyst is code inside MIDAS, not a model.',
+      verification: VERIFICATION.analyst,
     },
     {
       id: 'ollama',
@@ -104,6 +156,8 @@ export async function controllerStatuses(opts: { ollamaEnabled: boolean; ollamaM
       workflows: [...READ_WORKFLOWS, 'Suggest budget / category changes (pending approval)'],
       models: ol.models.map((m) => ({ name: m.name, parameterSize: m.parameterSize })),
       detail: ol.reachable ? `Reachable at ${ol.base}${opts.ollamaModel ? `; selected model ${opts.ollamaModel}` : ''}` : `Not reachable: ${ol.error ?? 'unknown'}`,
+      privacy: 'A bounded evidence extract (totals, budgets, a few entry descriptions) is sent to Ollama on 127.0.0.1 only. Non-loopback hosts are refused.',
+      verification: VERIFICATION.ollama,
     },
     {
       id: 'claude-code',
@@ -125,6 +179,8 @@ export async function controllerStatuses(opts: { ollamaEnabled: boolean; ollamaM
         { label: 'Report', command: '/midas-report' },
       ],
       workflows: ['All read tools via MCP', 'Proposals (pending approval)'],
+      privacy: 'Tool results you ask for (balances, entries, descriptions) go to Anthropic as part of your Claude Code conversation. Only the space you expose via MIDAS_SPACE is reachable.',
+      verification: VERIFICATION['claude-code'],
     },
     {
       id: 'codex',
@@ -143,6 +199,8 @@ export async function controllerStatuses(opts: { ollamaEnabled: boolean; ollamaM
         { label: 'Without project config', command: 'codex -c \'mcp_servers.midas.command="node"\' -c \'mcp_servers.midas.args=["src/mcp/main.ts"]\'' },
       ],
       workflows: ['All read tools via MCP', 'Proposals (pending approval)'],
+      privacy: 'Tool results go to the model provider Codex is signed in to (OpenAI). Only the space you expose via MIDAS_SPACE is reachable.',
+      verification: VERIFICATION.codex,
     },
     {
       id: 'opencode',
@@ -154,14 +212,16 @@ export async function controllerStatuses(opts: { ollamaEnabled: boolean; ollamaM
       available: cli.opencode.installed && existsSync(join(PROJECT_ROOT, 'opencode.json')),
       directExecution: false,
       directExecutionReason: NO_DIRECT,
-      billing: 'Bills whichever provider you configured in OpenCode — never assume it is free. Pick an Ollama model in OpenCode for a no-cost local setup.',
+      billing: 'The project pins the midas agent and small_model to local Ollama (qwen3:4b) — no API cost. Choosing another provider in OpenCode bills that provider; never assume it is free.',
       configFiles: [cfg('opencode.json'), cfg('.opencode', 'agent', 'midas.md')],
       commands: [
         { label: 'Open OpenCode in this repo, then pick the "midas" agent', command: 'opencode' },
-        { label: 'One-shot with the MIDAS agent (bills your configured provider)', command: 'opencode run --agent midas "Review my budgets"' },
+        { label: 'One-shot with the MIDAS agent (local qwen3:4b by default — no API cost)', command: 'opencode run --agent midas "Review my budgets"' },
         { label: 'Check MCP connection', command: 'opencode mcp list' },
       ],
       workflows: ['Read tools via MCP (restricted midas agent: no shell, no file edits)', 'Proposals (pending approval)'],
+      privacy: 'With the project default (local Ollama) tool results stay on this machine. If you pick another OpenCode provider, tool results go to that provider.',
+      verification: VERIFICATION.opencode,
     },
   ];
 }

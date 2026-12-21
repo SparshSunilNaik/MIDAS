@@ -33,12 +33,34 @@ jobs:
       - run: npm run test:e2e
         env:
           CI: '1'
+      - run: npm run build:showcase
+      - run: npx playwright test -c playwright.showcase.config.ts --project=chromium
+        env:
+          CI: '1'
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  firefox:
+    name: Linux · Firefox E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps firefox
+      - run: npm run test:e2e
+        env:
+          CI: '1'
+          MIDAS_E2E_BROWSER: firefox
 
   cross-platform:
     name: ${{ matrix.os }} · node ${{ matrix.node }} · unit tests + build

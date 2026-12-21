@@ -59,6 +59,13 @@ Watch the courier: it **waits** at its origin until the ledger confirms, then wa
 
 Ledger → **Journal entry** lets you post any balanced multi-line entry (splits, adjustments).
 
+### Refunds, templates and copies (v1.0)
+
+- **Refund** (Record → Refund): money given back for an earlier purchase. Pick the account it came back to and the category it reduces. A refund lowers that category's spending; it is never counted as income.
+- **Templates**: fill in the form, then **Save as template**. Later pick it from **Templates…** — it only fills in the form. You still press Record.
+- **Duplicate as new draft** (in any journal entry): copies an everyday entry into the form for a fresh posting with today's date. Nothing is posted until you press Record.
+- The form remembers the account and category you used last time for each kind of entry (in this browser only).
+
 ## 7. Inspect and correct entries
 
 Click any ledger row (or *View journal entry* in a toast) to see its exact debit and credit lines, the balance check, IDs, timestamps, source, and audit trail. Posted entries cannot be edited or deleted. To fix a mistake, choose **Reverse entry…**, give a reason and a date; MIDAS posts a mirror entry, and both stay visible.
@@ -112,11 +119,24 @@ Full schema: [IMPORT_EXPORT.md](IMPORT_EXPORT.md).
 - **Proposals:** the AI can only *propose* budget changes, re-categorisations or entries. Nothing changes until you approve, and approved proposals go through normal ledger validation.
 - **Claude Code, Codex, OpenCode:** run them yourself from the repository folder; they connect through MCP. The Council shows copyable commands and billing notes. See [AI_INTEGRATIONS.md](AI_INTEGRATIONS.md).
 
-## 16. Accessibility and comfort
+## 16. Living city, observation and privacy (v1.0)
+
+- **Atmosphere** (city toolbar): lighting — Night (classic), Day, Local time or Cinematic cycle — plus rain, ambient residents and sky life. These are scenery only and are saved per space.
+- **Go to…** jumps to any of the nine buildings, even when panels cover part of the skyline. Both city panels collapse independently with their – / + buttons.
+- **Savings Garden**: each goal gets a plot (protective oak, lantern tree, crystal plant, little house or blossom tree — choose it on the Goals page or let MIDAS pick from the name). Click a plot to inspect the goal.
+- **Observation mode** — press **O**: the city fills the screen with a small toolbar (follow a courier, zoom, lighting, fullscreen). **Esc** returns.
+- **Privacy mode** — press **P** or use the eye in the top bar: amounts and account names are masked on screen while someone is watching.
+- Other shortcuts: **N** record, **/** search the ledger, **?** list of shortcuts.
+
+## 17. Accessibility and comfort
 
 - Everything works with the keyboard. Building labels in the city are buttons, and **N** opens the composer.
 - **Settings → Display & motion:** *Reduced motion* (couriers appear at their destination, ambient animation stops; it also follows your OS setting), *High-contrast interface*, and *Pause city animation*.
 - Every confirmation also appears as text, with a link to the journal entry.
+
+## 18. Share MIDAS with friends
+
+`npm run build:showcase` builds a backend-free, entirely fictional copy of Aurelia (see [SHOWCASE.md](SHOWCASE.md)). Friends can record demo entries and watch couriers without installing anything; nothing is saved or sent. Publishing it to GitHub Pages is a manual, owner-only step.
 
 ## Troubleshooting
 

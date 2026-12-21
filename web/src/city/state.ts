@@ -34,7 +34,7 @@ export function cityStateFrom(o: Overview, portfolioTrend: CityState['portfolioT
       debtTier,
       archiveTier,
       stalls,
-      goals: o.goals.slice(0, 4).map((g) => ({ name: g.name, stage: g.stage })),
+      goals: o.goals.slice(0, 4).map((g) => ({ id: g.id, name: g.name, stage: g.stage, visual: g.visual ?? 'bloom' })),
       portfolioTrend,
       forecastTrend: full.length === 0 ? 'none' : recentNet > 0 ? 'up' : recentNet < 0 ? 'down' : 'flat',
       councilOnline: [true, true, true, true],

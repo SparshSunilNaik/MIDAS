@@ -1,0 +1,58 @@
+name: Publish fictional showcase (manual)
+
+# Deploys ONLY the static, backend-free, fictional MIDAS Showcase to GitHub Pages.
+# It never runs automatically: the owner must enable Pages (Settings → Pages → Source:
+# GitHub Actions) and start this workflow by hand, typing the confirmation phrase.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "publish-fictional-showcase" to publish the fictional showcase publicly'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ inputs.confirm == 'publish-fictional-showcase' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:showcase
+      - name: Verify the build is static and fictional
+        run: |
+          test -f web/dist-showcase/index.html
+          ! grep -R "/api/" web/dist-showcase/assets/*.js
+          grep -q "fictional demonstration" web/dist-showcase/assets/*.js
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.showcase.config.ts --project=chromium
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist-showcase
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

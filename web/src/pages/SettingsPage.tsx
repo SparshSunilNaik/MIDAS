@@ -55,6 +55,8 @@ export function SettingsPage() {
         </section>
         <Backup spaceName={active?.name ?? ''} />
         <Security />
+        <Sessions />
+        <McpAccess />
         <Integrity />
         <AuditLog />
         <section className="panel" aria-labelledby="priv-h">
@@ -185,21 +187,51 @@ function Spaces() {
   );
 }
 
+function download(filename: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function Backup({ spaceName }: { spaceName: string }) {
   const [file, setFile] = useState<File | null>(null);
-  const [check, setCheck] = useState<{ stats: Record<string, number>; createdAt: string; baseCurrency: string } | null>(null);
+  const [encryptedFile, setEncryptedFile] = useState(false);
+  const [restorePass, setRestorePass] = useState('');
+  const [check, setCheck] = useState<{ stats: Record<string, number>; createdAt: string; baseCurrency: string; encrypted?: boolean } | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'encrypted' | 'plain'>('encrypted');
+  const [pass1, setPass1] = useState('');
+  const [pass2, setPass2] = useState('');
   async function readJson(): Promise<unknown> {
     if (!file) throw new Error('Choose a backup file');
-    if (file.size > 50 * 1024 * 1024) throw new Error('Backup is larger than 50 MB');
+    if (file.size > 70 * 1024 * 1024) throw new Error('Backup is larger than 70 MB');
     return JSON.parse(await file.text());
   }
+  async function pick(f: File | null) {
+    setFile(f);
+    setCheck(null);
+    setRestorePass('');
+    setEncryptedFile(false);
+    if (!f) return;
+    try {
+      const head = await f.slice(0, 200).text();
+      setEncryptedFile(/"format"\s*:\s*"midas-backup-encrypted"/.test(head));
+    } catch {
+      /* ignore */
+    }
+  }
+  const payload = (json: unknown) => (encryptedFile ? { backup: json, passphrase: restorePass } : json);
   async function validate() {
     setBusy(true);
     try {
       const json = await readJson();
-      const r = await api.post<{ stats: Record<string, number>; createdAt: string; baseCurrency: string }>('/api/backup/validate', json);
+      const r = await api.post<{ stats: Record<string, number>; createdAt: string; baseCurrency: string; encrypted: boolean }>('/api/backup/validate', payload(json));
       setCheck(r);
       setName(`Restored ${new Date().toISOString().slice(0, 10)}`);
     } catch (e) {
@@ -213,13 +245,41 @@ function Backup({ spaceName }: { spaceName: string }) {
     setBusy(true);
     try {
       const json = await readJson();
-      const r = await api.post<{ space: { id: string; name: string } }>('/api/backup/restore', { name, backup: json });
+      const body = encryptedFile ? { name, backup: json, passphrase: restorePass } : { name, backup: json };
+      const r = await api.post<{ space: { id: string; name: string } }>('/api/backup/restore', body);
       await refreshAuth();
       toast({ kind: 'success', title: `Restored into new space “${r.space.name}”`, body: 'Balances were re-verified against the backup. Your existing spaces were not changed.' });
       setCheck(null);
       setFile(null);
+      setRestorePass('');
     } catch (e) {
       toast({ kind: 'error', title: 'Restore failed — nothing was changed', body: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function encryptedDownload(e: FormEvent) {
+    e.preventDefault();
+    if (pass1.length < 10) return toast({ kind: 'error', title: 'Passphrase too short', body: 'Use at least 10 characters.' });
+    if (pass1 !== pass2) return toast({ kind: 'error', title: 'Passphrases do not match' });
+    setBusy(true);
+    try {
+      const st = await fetch('/api/auth/state').then((r) => r.json() as Promise<{ csrf: string }>);
+      const r = await fetch('/api/backup/encrypted', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-MIDAS-CSRF': st.csrf },
+        body: JSON.stringify({ passphrase: pass1 }),
+        credentials: 'same-origin',
+      });
+      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? 'Backup failed');
+      const disp = r.headers.get('content-disposition') ?? '';
+      download(/filename="([^"]+)"/.exec(disp)?.[1] ?? 'midas-backup.encrypted.json', await r.text());
+      toast({ kind: 'success', title: 'Encrypted backup downloaded', body: 'Keep the passphrase somewhere safe — MIDAS cannot recover it.' });
+      setPass1('');
+      setPass2('');
+      invalidate();
+    } catch (err) {
+      toast({ kind: 'error', title: 'Backup failed', body: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -232,33 +292,62 @@ function Backup({ spaceName }: { spaceName: string }) {
       <div className="grid g2">
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>
-            Download a complete, checksummed JSON backup of <strong>{spaceName}</strong>. It contains your financial records — store it somewhere private.
+            Download a complete, checksummed backup of <strong>{spaceName}</strong>.
           </p>
-          <a className="btn primary" href="/api/backup" download style={{ alignSelf: 'flex-start' }} data-testid="backup-download">
-            Download backup
-          </a>
+          <div className="seg" role="group" aria-label="Backup format" style={{ alignSelf: 'flex-start' }}>
+            <button type="button" aria-pressed={mode === 'encrypted'} onClick={() => setMode('encrypted')}>
+              Encrypted (recommended)
+            </button>
+            <button type="button" aria-pressed={mode === 'plain'} onClick={() => setMode('plain')}>
+              Plain JSON
+            </button>
+          </div>
+          {mode === 'encrypted' ? (
+            <form className="stack" style={{ gap: 8 }} onSubmit={encryptedDownload}>
+              <label className="field">
+                <span>Backup passphrase (10+ characters)</span>
+                <input className="input" type="password" autoComplete="new-password" value={pass1} onChange={(e) => setPass1(e.target.value)} minLength={10} required data-testid="backup-pass" />
+              </label>
+              <label className="field">
+                <span>Repeat passphrase</span>
+                <input className="input" type="password" autoComplete="new-password" value={pass2} onChange={(e) => setPass2(e.target.value)} required data-testid="backup-pass2" />
+              </label>
+              <span className="hint">scrypt + AES-256-GCM. Anyone without the passphrase sees only ciphertext. A lost passphrase cannot be recovered.</span>
+              <button type="submit" className="btn primary" disabled={busy} style={{ alignSelf: 'flex-start' }} data-testid="backup-encrypted">
+                Download encrypted backup
+              </button>
+            </form>
+          ) : (
+            <>
+              <div className="notice coral" role="note">
+                <span aria-hidden="true">!</span>
+                <span>A plain backup is readable by anyone who gets the file: every account, amount and description. Store it somewhere private, or choose an encrypted backup.</span>
+              </div>
+              <a className="btn" href="/api/backup" download style={{ alignSelf: 'flex-start' }} data-testid="backup-download">
+                Download plain backup
+              </a>
+            </>
+          )}
         </div>
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>Restoring always creates a new space after validating every entry and checksum. It never overwrites existing data.</p>
-          <input
-            type="file"
-            accept="application/json,.json"
-            aria-label="Backup file"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setCheck(null);
-            }}
-            data-testid="restore-file"
-          />
+          <input type="file" accept="application/json,.json" aria-label="Backup file" onChange={(e) => pick(e.target.files?.[0] ?? null)} data-testid="restore-file" />
+          {encryptedFile && (
+            <label className="field">
+              <span>This backup is encrypted — passphrase</span>
+              <input className="input" type="password" autoComplete="off" value={restorePass} onChange={(e) => setRestorePass(e.target.value)} data-testid="restore-pass" />
+            </label>
+          )}
           <div className="row">
-            <button type="button" className="btn" disabled={!file || busy} onClick={validate} data-testid="restore-validate">
+            <button type="button" className="btn" disabled={!file || busy || (encryptedFile && !restorePass)} onClick={validate} data-testid="restore-validate">
               Validate
             </button>
           </div>
           {check && (
             <div className="notice cyan" style={{ flexDirection: 'column' }}>
               <span>
-                ✓ Valid backup from {check.createdAt.slice(0, 10)} · {check.baseCurrency} · {Object.entries(check.stats)
+                ✓ Valid {check.encrypted ? 'encrypted ' : ''}backup from {check.createdAt.slice(0, 10)} · {check.baseCurrency} · {Object.entries(check.stats)
+                  .filter(([, v]) => typeof v === 'number')
                   .map(([k, v]) => `${v} ${k}`)
                   .join(', ')}
               </span>
@@ -272,6 +361,124 @@ function Backup({ spaceName }: { spaceName: string }) {
             </div>
           )}
         </div>
+      </div>
+    </section>
+  );
+}
+
+interface SessionRow {
+  handle: string;
+  current: boolean;
+  createdAt: string;
+  lastSeen: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+}
+
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function Sessions() {
+  const { data, reload } = useApi<{ sessions: SessionRow[] }>('/api/auth/sessions');
+  async function revoke(s: SessionRow) {
+    if (s.current && !confirm('Sign out this browser?')) return;
+    try {
+      const r = await api.del<{ signedOut: boolean }>(`/api/auth/sessions/${s.handle}`);
+      if (r.signedOut) return refreshAuth();
+      toast({ kind: 'success', title: 'Session signed out' });
+      reload();
+    } catch (e) {
+      toast({ kind: 'error', title: 'Could not sign out session', body: (e as Error).message });
+    }
+  }
+  async function revokeOthers() {
+    const r = await api.post<{ revoked: number }>('/api/auth/sessions/revoke-others', {});
+    toast({ kind: 'success', title: r.revoked ? `Signed out ${r.revoked} other session(s)` : 'No other sessions' });
+    reload();
+  }
+  const others = (data?.sessions ?? []).filter((s) => !s.current).length;
+  return (
+    <section className="panel" aria-labelledby="ses-h">
+      <div className="spread" style={{ marginBottom: 10 }}>
+        <div className="eyebrow" id="ses-h">
+          Signed-in sessions
+        </div>
+        <button type="button" className="btn sm" disabled={!others} onClick={revokeOthers} data-testid="revoke-others">
+          Sign out other sessions
+        </button>
+      </div>
+      <div className="table-wrap">
+        <table className="ledger" aria-label="Active sessions">
+          <thead>
+            <tr>
+              <th>Session</th>
+              <th>Signed in</th>
+              <th>Last active</th>
+              <th>Expires</th>
+              <th>
+                <span className="sr-only">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(data?.sessions ?? []).map((s) => (
+              <tr key={s.handle} data-testid="session-row">
+                <td>
+                  <span className="mono">{s.handle}</span> {s.current && <span className="tag mint">this browser</span>}
+                </td>
+                <td className="num faint">{fmtWhen(s.createdAt)}</td>
+                <td className="num faint">{fmtWhen(s.lastSeen)}</td>
+                <td className="num faint">{fmtWhen(s.idleExpiresAt)}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <button type="button" className="btn sm ghost" onClick={() => revoke(s)}>
+                    Sign out
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint" style={{ marginBottom: 0 }}>
+        Sessions are stored as hashes on this computer and survive a server restart. They expire after 12 hours without activity or 7 days at most. Every browser profile or device signs in separately; tabs share a session.
+      </p>
+    </section>
+  );
+}
+
+function McpAccess() {
+  const { data, reload } = useApi<{ spaces: { id: string; name: string; kind: string; allowed: boolean; locked: boolean }[] }>('/api/ai/mcp-access');
+  async function toggle(id: string, allowed: boolean) {
+    if (allowed && !confirm('Allow MCP clients (Claude Code, Codex, OpenCode) started on this computer to read this space and create pending proposals? Their AI provider will receive the tool outputs they request.')) return;
+    try {
+      await api.put('/api/ai/mcp-access', { spaceId: id, allowed });
+      reload();
+    } catch (e) {
+      toast({ kind: 'error', title: 'Not changed', body: (e as Error).message });
+    }
+  }
+  return (
+    <section className="panel" id="mcp" aria-labelledby="mcp-h">
+      <div className="eyebrow" id="mcp-h" style={{ marginBottom: 10 }}>
+        AI &amp; MCP access
+      </div>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Coding assistants connect through the MIDAS MCP server, one space per connection (set with <span className="mono">MIDAS_SPACE</span>). The fictional showcase is always available. Your own spaces stay closed until you allow them here; tools are read-only and proposals still need your approval.
+      </p>
+      <div className="stack" style={{ gap: 6 }}>
+        {(data?.spaces ?? []).map((s) => (
+          <div key={s.id} className="spread" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ minWidth: 0 }}>
+              <strong>{s.name}</strong> <span className="mono faint" style={{ fontSize: 11.5 }}>{s.id}</span>
+            </div>
+            {s.locked ? (
+              <span className="tag violet">always on · fictional</span>
+            ) : (
+              <label className="check">
+                <input type="checkbox" checked={s.allowed} onChange={(e) => toggle(s.id, e.target.checked)} data-testid={`mcp-allow-${s.id}`} /> {s.allowed ? 'MCP access on' : 'MCP access off'}
+              </label>
+            )}
+          </div>
+        ))}
       </div>
     </section>
   );

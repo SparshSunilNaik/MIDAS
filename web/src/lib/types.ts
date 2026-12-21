@@ -75,6 +75,9 @@ export interface BudgetStatus {
 
 export interface Goal {
   id: string;
+  theme: 'auto' | 'shield' | 'travel' | 'tech' | 'home' | 'bloom';
+  visual: 'shield' | 'travel' | 'tech' | 'home' | 'bloom';
+  overEarmarked?: { accountBalance: number; earmarkedTotal: number; shortfall: number } | null;
   name: string;
   target: number;
   currency: string;

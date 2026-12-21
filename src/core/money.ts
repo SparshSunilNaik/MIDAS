@@ -34,6 +34,22 @@ export const CURRENCIES: Readonly<Record<string, CurrencyInfo>> = Object.freeze(
 
 export const DEFAULT_CURRENCY = 'INR';
 
+/**
+ * Ceiling for any single monetary amount a user can enter (10^14 minor units, e.g.
+ * ₹1,00,00,00,00,000.00 or $1,000,000,000,000.00). SQLite sums are 64-bit but JavaScript
+ * numbers are exact only up to 2^53 ≈ 9.007 × 10^15; node:sqlite throws instead of rounding
+ * when a SUM exceeds that. Capping single amounts keeps every realistic aggregate (up to 90
+ * maximum-size lines in one account) exact, and turns the theoretical overflow into a loud
+ * error rather than a silent precision loss.
+ */
+export const MAX_AMOUNT_MINOR = 100_000_000_000_000;
+
+export function assertWithinCeiling(minor: number, label = 'Amount'): void {
+  if (Math.abs(minor) > MAX_AMOUNT_MINOR) {
+    throw new MoneyError(`${label} is too large: MIDAS accepts at most 10^14 minor units (one hundred trillion) per amount`);
+  }
+}
+
 export class MoneyError extends Error {
   override name = 'MoneyError';
 }
@@ -172,7 +188,9 @@ export function parseAmount(input: string, code: string): number {
   }
   const fracPadded = (frac.slice(0, info.exponent) + '0'.repeat(info.exponent)).slice(0, info.exponent);
   const big = BigInt(intPart) * 10n ** BigInt(info.exponent) + (fracPadded ? BigInt(fracPadded) : 0n);
-  return toSafe(sign * big);
+  const out = toSafe(sign * big);
+  assertWithinCeiling(out);
+  return out;
 }
 
 /** Exact plain decimal string, e.g. 123456 INR → "1234.56", 5 JPY → "5". */

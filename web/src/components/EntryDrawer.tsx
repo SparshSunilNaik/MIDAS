@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { playEvent } from '../city/bus.ts';
 import { api, ApiError, newRequestKey } from '../lib/api.ts';
-import { formatMoney, KIND_LABEL, shortDate } from '../lib/format.ts';
+import { formatMoney, KIND_LABEL, shortDate, toDecimalString } from '../lib/format.ts';
 import { navigate } from '../lib/router.tsx';
-import { invalidate, openEntry, toast, useStore } from '../lib/store.ts';
+import { invalidate, openComposer, openEntry, toast, useStore } from '../lib/store.ts';
 import type { DomainEvent, Entry, OpResponse } from '../lib/types.ts';
 import { useApi } from '../lib/useApi.ts';
 
@@ -55,6 +55,25 @@ export function EntryDrawer() {
       setBusy(false);
     }
   }
+
+  /** Copy an everyday entry into the composer as a NEW draft (never posts by itself). */
+  function duplicate() {
+    if (!e) return;
+    const debit = e.lines.find((l) => l.amount > 0);
+    const credit = e.lines.find((l) => l.amount < 0);
+    if (!debit || !credit || e.lines.length !== 2) return;
+    const amount = toDecimalString(e.gross, e.currency); // exact, no floating point
+    const base = { type: e.kind, amount, description: e.description };
+    const draft: Record<string, string> =
+      e.kind === 'expense'
+        ? { ...base, accountId: credit.accountId, categoryId: debit.accountId }
+        : e.kind === 'transfer'
+          ? { ...base, fromAccountId: credit.accountId, toAccountId: debit.accountId }
+          : { ...base, accountId: debit.accountId, categoryId: credit.accountId };
+    openEntry(null);
+    openComposer(e.kind, draft);
+  }
+  const canDuplicate = !!e && ['income', 'expense', 'transfer', 'refund'].includes(e.kind) && e.lines.length === 2;
 
   async function replay() {
     if (!data) return;
@@ -211,6 +230,11 @@ export function EntryDrawer() {
                 {data!.events.length > 0 && (
                   <button type="button" className="btn" onClick={replay}>
                     ▶ Replay courier (visual only)
+                  </button>
+                )}
+                {canDuplicate && (
+                  <button type="button" className="btn" onClick={duplicate} data-testid="duplicate-entry">
+                    Duplicate as new draft
                   </button>
                 )}
                 {!e.reversedById && !e.reversesId && !reversing && (

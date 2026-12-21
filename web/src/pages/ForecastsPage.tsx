@@ -53,6 +53,7 @@ interface Row {
   debtPayments: number;
   debtInterest: number;
   shocks: number;
+  otherFlows?: number;
   net: number;
   liquid: number;
   netWorth: number;
@@ -766,6 +767,12 @@ function ResultView({ r }: { r: Result }) {
             <dd className="num">{formatMoney(s.totalDebtPayments, cur)}</dd>
             <dt>One-time events</dt>
             <dd className="num">{formatMoney(s.totalShocks, cur, { signed: true })}</dd>
+            {typeof (s as { totalOtherFlows?: number }).totalOtherFlows === 'number' && (
+              <>
+                <dt title="Regular moves into investments and loan principal: they reduce cash without being spending">Other cash movements</dt>
+                <dd className="num">{formatMoney((s as { totalOtherFlows?: number }).totalOtherFlows ?? 0, cur, { signed: true })}</dd>
+              </>
+            )}
           </dl>
         </section>
       </div>
@@ -838,6 +845,7 @@ function ResultView({ r }: { r: Result }) {
                 <th className="amt">Spending</th>
                 <th className="amt">Debt</th>
                 <th className="amt">Events</th>
+                <th className="amt" title="Transfers to investments, loan principal">Other</th>
                 <th className="amt">Net</th>
                 <th className="amt">Liquid</th>
               </tr>
@@ -850,6 +858,7 @@ function ResultView({ r }: { r: Result }) {
                   <td className="amt">{formatMoney(x.expense, cur)}</td>
                   <td className="amt">{formatMoney(x.debtPayments, cur)}</td>
                   <td className="amt">{x.shocks ? formatMoney(x.shocks, cur, { signed: true }) : '—'}</td>
+                  <td className="amt">{x.otherFlows ? formatMoney(x.otherFlows, cur, { signed: true }) : '—'}</td>
                   <td className={`amt ${x.net < 0 ? 'neg' : ''}`}>{formatMoney(x.net, cur, { signed: true })}</td>
                   <td className="amt">{formatMoney(x.liquid, cur)}</td>
                 </tr>

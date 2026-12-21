@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { DISTRICT_LABEL, type District, journeyForEvent } from '../../../src/core/city.ts';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { AGENT_LABEL, DISTRICT_LABEL, type District, journeyForEvent } from '../../../src/core/city.ts';
 import { onEvent, playEvent } from '../city/bus.ts';
-import { CityView, followAgent } from '../city/CityView.tsx';
+import { type CityPrefs, CityView, followAgent, getCity } from '../city/CityView.tsx';
 import type { Selection } from '../city/engine.ts';
+import { CITIZEN, PERSONA } from '../city/personas.ts';
 import { cityStateFrom } from '../city/state.ts';
 import { DEFAULT_STATE } from '../city/world.ts';
 import { PairBars } from '../components/Charts.tsx';
 import { Composer } from '../components/Composer.tsx';
 import { Money } from '../components/Money.tsx';
 import { api } from '../lib/api.ts';
-import { dayMonth, formatMoney, monthLabel, pct, shortMonth, SUBTYPE_LABEL, timeAgo } from '../lib/format.ts';
+import { dayMonth, formatMoney, isPrivate, maskName, monthLabel, pct, shortDate, shortMonth, SUBTYPE_LABEL, timeAgo } from '../lib/format.ts';
 import { Link, navigate } from '../lib/router.tsx';
-import { invalidate, openEntry, setPrefs, toast, useStore } from '../lib/store.ts';
+import { invalidate, openComposer, openEntry, setObserve, setPrefs, toast, useStore } from '../lib/store.ts';
 import type { DomainEvent, Overview } from '../lib/types.ts';
 import { useApi } from '../lib/useApi.ts';
 
@@ -24,26 +25,46 @@ const EVENT_COLOR: Record<string, string> = {
   researcher: '#D5DCE8',
 };
 
+const DEFAULT_PREFS: CityPrefs = { lighting: 'night', weather: 'clear', ambient: true, citizens: true };
+
 function eventTitle(e: DomainEvent) {
   return (e.payload.description as string | undefined) ?? journeyForEvent(e)?.label ?? e.type;
 }
 
 export function CityPage() {
   const { data: o } = useApi<Overview>('/api/overview');
-  const { data: pf } = useApi<{ summary: { totalValue?: number; unrealized?: number | null } }>('/api/portfolio');
+  const { data: pf } = useApi<{ summary: { unrealized?: number | null } }>('/api/portfolio');
+  const { data: cityData, setData: setCityData } = useApi<{ cityName: string; prefs: CityPrefs }>('/api/city');
   const [selected, setSelected] = useState<Selection>(null);
   const [live, setLive] = useState<DomainEvent[]>([]);
   const [tab, setTab] = useState<'activity' | 'inspect'>('activity');
   const auth = useStore((s) => s.auth);
-  const collapsed = useStore((s) => s.prefs.composerCollapsed);
+  const prefs = useStore((s) => s.prefs);
+  const observe = useStore((s) => s.observe);
+  const cityPrefs = { ...DEFAULT_PREFS, ...(cityData?.prefs ?? {}) };
 
   useEffect(() => onEvent((e) => setLive((l) => [e, ...l.filter((x) => x.id !== e.id)].slice(0, 30))), []);
   useEffect(() => {
-    if (selected) setTab('inspect');
+    if (selected) {
+      setTab('inspect');
+      if (prefs.activityCollapsed) setPrefs({ activityCollapsed: false });
+    }
+    // biome-ignore lint/correctness/useExhaustiveDependencies: open the inspector on new selections only
   }, [selected]);
+  useEffect(() => () => setObserve(false), []);
+
+  async function updatePrefs(p: Partial<CityPrefs>) {
+    const next = { ...cityPrefs, ...p };
+    setCityData({ cityName: cityData?.cityName ?? '', prefs: next });
+    try {
+      await api.put('/api/city', { prefs: p });
+    } catch (e) {
+      toast({ kind: 'error', title: 'City preference not saved', body: (e as Error).message });
+    }
+  }
 
   const trend = (() => {
-    const u = (pf?.summary as { unrealized?: number | null } | undefined)?.unrealized;
+    const u = pf?.summary?.unrealized;
     return typeof u === 'number' ? (u > 0 ? 'up' : u < 0 ? 'down' : 'flat') : 'none';
   })() as 'up' | 'down' | 'flat' | 'none';
   const derived = useMemo(() => (o ? cityStateFrom(o, trend) : null), [o, trend]);
@@ -86,135 +107,278 @@ export function CityPage() {
     toast({ kind: 'info', title: 'Replay', body: 'Visual replay of a recorded event. Nothing is posted again.' }, 3000);
   }
 
+  const isNewSpace = !!o && !o.showcase && o.latestSeq === 0;
+
   return (
     <>
-      <section className="city-stage" aria-label="MIDAS City">
-        <CityView state={state} selected={selected} onSelect={setSelected} describe={describe} />
-        <div className="hud hud-tl">
-          <div className="row wrap" style={{ gap: 8 }}>
-            <span className="eyebrow">MIDAS City · {o ? monthLabel(o.snapshot.month) : '—'}</span>
-            {o?.showcase && (
-              <span className="tag violet" title="Everything in the showcase is synthetic and fictional">
-                Showcase · fictional data
-              </span>
-            )}
-          </div>
-          <h1 className="city-title">
-            {o?.cityName ?? 'MIDAS'}
-            <em>.</em>
-          </h1>
-          {o && (
-            <div className="stack" style={{ gap: 14, marginTop: 16 }}>
-              <div className="figure">
-                <span className="eyebrow plain">Net worth · book value</span>
-                <span className="value xl num" data-testid="networth">
-                  {formatMoney(o.snapshot.netWorth, cur)}
+      <section className={`city-stage ${observe ? 'observing' : ''}`} aria-label="MIDAS City" data-lighting={cityPrefs.lighting}>
+        <CityView state={state} selected={selected} onSelect={setSelected} describe={describe} prefs={cityPrefs} onPrefs={updatePrefs} />
+        {!observe && (
+          <div className="hud hud-tl">
+            <div className="row wrap" style={{ gap: 8 }}>
+              <span className="eyebrow">MIDAS City · {o ? monthLabel(o.snapshot.month) : '—'}</span>
+              {o?.showcase && (
+                <span className="tag violet" title="Everything in the showcase is synthetic and fictional">
+                  Showcase · fictional data
                 </span>
-              </div>
-              <div className="hud-figures">
-                <div className="figure">
-                  <span className="eyebrow plain">Liquid</span>
-                  <Money minor={o.snapshot.liquid} currency={cur} className="value" />
-                </div>
-                <div className="figure">
-                  <span className="eyebrow plain">In · {shortMonth(o.snapshot.month)}</span>
-                  <span className="value num pos">+{formatMoney(o.snapshot.monthIncome, cur)}</span>
-                </div>
-                <div className="figure">
-                  <span className="eyebrow plain">Out · {shortMonth(o.snapshot.month)}</span>
-                  <span className="value num">−{formatMoney(o.snapshot.monthExpense, cur)}</span>
-                </div>
-              </div>
-              {!o.integrity.ok && (
-                <div className="notice coral" role="alert">
-                  Ledger integrity check reported problems. Open Settings → Integrity.
-                </div>
               )}
+              {prefs.privacy && <span className="tag">Privacy mode</span>}
             </div>
-          )}
-        </div>
-        <div className="hud hud-tr">
-          <div className="panel glass bracket" style={collapsed ? { padding: '10px 14px' } : undefined}>
-            <div className="panel-head" style={collapsed ? { margin: 0 } : undefined}>
-              <span className="eyebrow">Dispatch a courier</span>
-              <div className="row" style={{ gap: 2 }}>
-                {!collapsed && (
-                  <button type="button" className="btn sm ghost" onClick={() => navigate('/ledger')}>
-                    Ledger →
-                  </button>
+            <h1 className="city-title">
+              {o?.cityName ?? cityData?.cityName ?? 'MIDAS'}
+              <em>.</em>
+            </h1>
+            {o && (
+              <div className="stack" style={{ gap: 14, marginTop: 16 }}>
+                <div className="figure">
+                  <span className="eyebrow plain">Net worth · book value</span>
+                  <span className="value xl num" data-testid="networth">
+                    {formatMoney(o.snapshot.netWorth, cur)}
+                  </span>
+                </div>
+                <div className="hud-figures">
+                  <div className="figure">
+                    <span className="eyebrow plain">Liquid</span>
+                    <Money minor={o.snapshot.liquid} currency={cur} className="value" />
+                  </div>
+                  <div className="figure">
+                    <span className="eyebrow plain">In · {shortMonth(o.snapshot.month)}</span>
+                    <span className="value num pos">+{formatMoney(o.snapshot.monthIncome, cur)}</span>
+                  </div>
+                  <div className="figure">
+                    <span className="eyebrow plain">Out · {shortMonth(o.snapshot.month)}</span>
+                    <span className="value num">−{formatMoney(o.snapshot.monthExpense, cur)}</span>
+                  </div>
+                </div>
+                {!o.integrity.ok && (
+                  <div className="notice coral" role="alert">
+                    Ledger integrity check reported problems. Open Settings → Integrity.
+                  </div>
                 )}
-                <button type="button" className="btn sm ghost icon" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand courier dispatch' : 'Collapse courier dispatch'} onClick={() => setPrefs({ composerCollapsed: !collapsed })}>
-                  {collapsed ? '+' : '–'}
-                </button>
+                {isNewSpace && <WelcomeCard />}
               </div>
-            </div>
-            {!collapsed && <Composer compact />}
-          </div>
-        </div>
-        <div className="hud hud-br">
-          <div className="panel glass" style={{ padding: '12px 14px' }}>
-            <div className="spread" style={{ marginBottom: 8 }}>
-              <div className="seg" role="tablist" aria-label="City panel">
-                <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}>
-                  Courier activity
-                </button>
-                <button type="button" role="tab" aria-selected={tab === 'inspect'} onClick={() => setTab('inspect')} disabled={!selected}>
-                  Inspector
-                </button>
-              </div>
-            </div>
-            {tab === 'activity' ? (
-              <div className="activity" data-testid="activity">
-                {events.length === 0 && <p className="faint" style={{ margin: 8 }}>No events yet. Record something to send the first courier.</p>}
-                {events.map((e) => {
-                  const j = journeyForEvent(e);
-                  return (
-                    <div key={e.id} className="row" style={{ gap: 4 }}>
-                      <button type="button" className="activity-item" onClick={() => (e.entryId ? openEntry(e.entryId) : replay(e))} title={e.entryId ? 'Open journal entry' : 'Replay'}>
-                        <i className="dot" style={{ background: j ? EVENT_COLOR[j.agent] : 'var(--text-3)' }} aria-hidden="true" />
-                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {eventTitle(e)}
-                          <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>
-                            {timeAgo(e.at)}
-                          </span>
-                        </span>
-                        <span className="num faint" style={{ fontSize: 12 }}>
-                          {typeof e.payload.amount === 'number' && e.payload.currency ? formatMoney(e.payload.amount, e.payload.currency as string) : ''}
-                        </span>
-                      </button>
-                      {j && (
-                        <button type="button" className="btn sm ghost icon" aria-label={`Replay courier for ${eventTitle(e)}`} onClick={() => replay(e)}>
-                          ↻
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <Inspector selected={selected} overview={o} explain={derived?.explain} onClose={() => {
-                setSelected(null);
-                setTab('activity');
-              }} />
             )}
           </div>
-        </div>
+        )}
+        {observe && (
+          <div className="hud observe-title" aria-live="polite">
+            <span className="display">{o?.cityName ?? 'MIDAS'}</span>
+            <span className="eyebrow plain">Observation mode · press Esc to return</span>
+          </div>
+        )}
+        {!observe && (
+          <div className="hud hud-tr">
+            <div className="panel glass bracket" style={prefs.composerCollapsed ? { padding: '10px 14px' } : undefined}>
+              <div className="panel-head" style={prefs.composerCollapsed ? { margin: 0 } : undefined}>
+                <span className="eyebrow">Dispatch a courier</span>
+                <div className="row" style={{ gap: 2 }}>
+                  {!prefs.composerCollapsed && (
+                    <button type="button" className="btn sm ghost" onClick={() => navigate('/ledger')}>
+                      Ledger →
+                    </button>
+                  )}
+                  <button type="button" className="btn sm ghost icon" aria-expanded={!prefs.composerCollapsed} aria-label={prefs.composerCollapsed ? 'Expand courier dispatch' : 'Collapse courier dispatch'} onClick={() => setPrefs({ composerCollapsed: !prefs.composerCollapsed })}>
+                    {prefs.composerCollapsed ? '+' : '–'}
+                  </button>
+                </div>
+              </div>
+              {!prefs.composerCollapsed && <Composer compact />}
+            </div>
+          </div>
+        )}
+        {!observe && (
+          <div className="hud hud-br">
+            <div className="panel glass" style={{ padding: prefs.activityCollapsed ? '8px 12px' : '12px 14px' }}>
+              <div className="spread" style={{ marginBottom: prefs.activityCollapsed ? 0 : 8 }}>
+                <div className="seg" role="tablist" aria-label="City panel">
+                  <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}>
+                    Activity{prefs.activityCollapsed && events.length ? ` · ${events.length}` : ''}
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === 'inspect'} onClick={() => setTab('inspect')} disabled={!selected}>
+                    Inspector
+                  </button>
+                </div>
+                <button type="button" className="btn sm ghost icon" aria-expanded={!prefs.activityCollapsed} aria-label={prefs.activityCollapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={() => setPrefs({ activityCollapsed: !prefs.activityCollapsed })} data-testid="activity-collapse">
+                  {prefs.activityCollapsed ? '+' : '–'}
+                </button>
+              </div>
+              {!prefs.activityCollapsed &&
+                (tab === 'activity' ? (
+                  <div className="activity" data-testid="activity">
+                    {events.length === 0 && <p className="faint" style={{ margin: 8 }}>No events yet. Record something to send the first courier.</p>}
+                    {events.map((e) => {
+                      const j = journeyForEvent(e);
+                      return (
+                        <div key={e.id} className="row" style={{ gap: 4 }}>
+                          <button type="button" className="activity-item" onClick={() => (e.entryId ? openEntry(e.entryId) : replay(e))} title={e.entryId ? 'Open journal entry' : 'Replay'}>
+                            <i className="dot" style={{ background: j ? EVENT_COLOR[j.agent] : 'var(--text-3)' }} aria-hidden="true" />
+                            <span className="truncate">
+                              {prefs.privacy ? (j?.label ?? e.type) : eventTitle(e)}
+                              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>
+                                {timeAgo(e.at)}
+                              </span>
+                            </span>
+                            <span className="num faint" style={{ fontSize: 12 }}>
+                              {typeof e.payload.amount === 'number' && e.payload.currency ? formatMoney(e.payload.amount, e.payload.currency as string) : ''}
+                            </span>
+                          </button>
+                          {j && (
+                            <button type="button" className="btn sm ghost icon" aria-label={`Replay courier for ${eventTitle(e)}`} onClick={() => replay(e)}>
+                              ↻
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Inspector
+                    selected={selected}
+                    overview={o}
+                    events={events}
+                    explain={derived?.explain}
+                    onClose={() => {
+                      setSelected(null);
+                      setTab('activity');
+                    }}
+                  />
+                ))}
+            </div>
+          </div>
+        )}
+        {observe && selected && (
+          <div className="hud hud-observe-inspector">
+            <div className="panel glass" style={{ padding: '12px 14px' }}>
+              <Inspector selected={selected} overview={o} events={events} explain={derived?.explain} onClose={() => setSelected(null)} />
+            </div>
+          </div>
+        )}
       </section>
 
-      <div className="below-city">
-        <div className="page" style={{ paddingTop: 32 }}>
-          {o && <BelowCity o={o} today={auth.today} />}
+      {!observe && (
+        <div className="below-city">
+          <div className="page" style={{ paddingTop: 32 }}>
+            {o && <BelowCity o={o} today={auth.today} />}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
 
-function Inspector({ selected, overview: o, explain, onClose }: { selected: Selection; overview: Overview | null; explain?: { runwayMonths: number | null; avgExpense: number; avgIncome: number }; onClose: () => void }) {
-  if (!selected || !o) return <p className="faint">Select a building or courier in the city.</p>;
+function WelcomeCard() {
+  return (
+    <div className="panel glass welcome" data-testid="welcome">
+      <span className="eyebrow">A new city</span>
+      <p style={{ margin: '8px 0 10px' }}>Your city is empty and waiting. Four steps bring it to life:</p>
+      <ol className="welcome-steps">
+        <li>
+          <Link to="/ledger?new=account">Add your bank, wallet or card</Link> with today’s balance
+        </li>
+        <li>
+          <button type="button" className="linkish" onClick={() => openComposer('expense')}>
+            Record a purchase
+          </button>{' '}
+          — a courier will carry it
+        </li>
+        <li>
+          <Link to="/budgets">Set a monthly budget</Link>
+        </li>
+        <li>
+          <Link to="/goals">Plant a savings goal</Link> in the garden
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+function Inspector({
+  selected,
+  overview: o,
+  events,
+  explain,
+  onClose,
+}: {
+  selected: Selection;
+  overview: Overview | null;
+  events: DomainEvent[];
+  explain?: { runwayMonths: number | null; avgExpense: number; avgIncome: number };
+  onClose: () => void;
+}) {
+  if (!selected || !o) return <p className="faint">Select a building, courier, garden plot or resident in the city.</p>;
   const cur = o.snapshot.currency;
-  if (selected.kind === 'agent') {
-    return <AgentInspector id={selected.id} onClose={onClose} />;
+  const head = (title: string, sub?: string) => (
+    <div className="spread">
+      <div>
+        <strong className="display" style={{ fontSize: 22, fontWeight: 400 }}>
+          {title}
+        </strong>
+        {sub && <div className="faint" style={{ fontSize: 12 }}>{sub}</div>}
+      </div>
+      <button type="button" className="btn sm ghost icon" aria-label="Close inspector" onClick={onClose}>
+        ×
+      </button>
+    </div>
+  );
+  if (selected.kind === 'agent') return <AgentInspector id={selected.id} events={events} head={head} />;
+  if (selected.kind === 'citizen') {
+    const c = getCity()?.citizens.find((x) => x.id === selected.id);
+    const p = c ? CITIZEN[c.kind] : null;
+    return (
+      <div className="stack" style={{ gap: 8 }} data-testid="citizen-inspector">
+        {head(p?.name ?? 'Resident', p?.role)}
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          {p?.duty ?? 'An ambient resident.'}
+        </p>
+        <span className="tag" style={{ alignSelf: 'flex-start' }}>
+          Scenery · no financial meaning
+        </span>
+      </div>
+    );
+  }
+  if (selected.kind === 'goal') {
+    const g = o.goals[selected.index];
+    if (!g) return <p className="faint">That plot is empty.</p>;
+    const last = [...g.movements].slice(-3).reverse();
+    return (
+      <div className="stack" style={{ gap: 8 }} data-testid="goal-inspector">
+        {head(g.name, `Savings Garden · ${g.visual} plot · ${g.stage}`)}
+        <dl className="kv" style={{ gridTemplateColumns: '90px 1fr' }}>
+          <dt>Target</dt>
+          <dd>
+            <Money minor={g.target} currency={g.currency} />
+          </dd>
+          <dt>Allocated</dt>
+          <dd>
+            <Money minor={g.allocated} currency={g.currency} /> · {pct(g.progressBp)}
+          </dd>
+          <dt>Remaining</dt>
+          <dd>
+            <Money minor={g.remaining} currency={g.currency} />
+          </dd>
+          <dt>Deadline</dt>
+          <dd>{g.deadline ? shortDate(g.deadline) : '—'}</dd>
+          <dt>Earmarked in</dt>
+          <dd>{g.accountName ? maskName(g.accountName) : '—'}</dd>
+        </dl>
+        <div className="bar" style={{ height: 7 }}>
+          <i style={{ width: `${g.progressBp / 100}%`, background: g.stage === 'complete' ? 'var(--gold)' : 'var(--mint)' }} />
+        </div>
+        {last.length > 0 && (
+          <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 3, fontSize: 12.5 }}>
+            {last.map((m) => (
+              <li key={m.id} className="spread">
+                <span className="faint">{shortDate(m.date)}</span>
+                <Money minor={m.amount} currency={g.currency} signed tone="auto" />
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/goals" className="btn sm" style={{ alignSelf: 'flex-start' }}>
+          Open in Goals
+        </Link>
+      </div>
+    );
   }
   const d = selected.district;
   const accounts = o.snapshot.accounts.filter((a) =>
@@ -222,29 +386,22 @@ function Inspector({ selected, overview: o, explain, onClose }: { selected: Sele
   );
   return (
     <div className="stack" style={{ gap: 10 }} data-testid="inspector">
-      <div className="spread">
-        <strong className="display" style={{ fontSize: 22, fontWeight: 400 }}>
-          {DISTRICT_LABEL[d]}
-        </strong>
-        <button type="button" className="btn sm ghost icon" aria-label="Close inspector" onClick={onClose}>
-          ×
-        </button>
-      </div>
+      {head(DISTRICT_LABEL[d])}
       {accounts.length > 0 && (
         <div className="stack" style={{ gap: 6 }}>
           {accounts.map((a) => (
             <div key={a.id} className="spread" style={{ fontSize: 13 }}>
-              <span>
-                {a.name} <span className="faint">· {SUBTYPE_LABEL[a.subtype] ?? a.subtype}</span>
+              <span className="truncate">
+                {maskName(a.name)} <span className="faint">· {SUBTYPE_LABEL[a.subtype] ?? a.subtype}</span>
               </span>
               <Money minor={a.balance} currency={a.currency} />
             </div>
           ))}
         </div>
       )}
-      {d === 'treasury' && explain?.runwayMonths !== null && explain && (
+      {d === 'treasury' && explain?.runwayMonths != null && (
         <p className="hint" style={{ margin: 0 }}>
-          Gold stacks reflect liquid runway: {explain.runwayMonths?.toFixed(1)} months of average monthly spending ({formatMoney(explain.avgExpense, cur)}).
+          Gold stacks reflect liquid runway: {explain.runwayMonths.toFixed(1)} months of average monthly spending ({formatMoney(explain.avgExpense, cur)}).
         </p>
       )}
       {d === 'income' && (
@@ -267,13 +424,13 @@ function Inspector({ selected, overview: o, explain, onClose }: { selected: Sele
           </div>
         ))}
       {d === 'savings' &&
-        o.goals.map((g) => (
-          <div key={g.id} className="spread" style={{ fontSize: 13 }}>
-            <span>
+        o.goals.map((g, i) => (
+          <button key={g.id} type="button" className="activity-item" style={{ gridTemplateColumns: '1fr auto' }} onClick={() => getCity()?.select({ kind: 'goal', index: i })}>
+            <span className="truncate">
               {g.name} <span className="faint">· {g.stage}</span>
             </span>
             <span className="num">{pct(g.progressBp)}</span>
-          </div>
+          </button>
         ))}
       {d === 'archive' && (
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
@@ -316,31 +473,31 @@ function Inspector({ selected, overview: o, explain, onClose }: { selected: Sele
   );
 }
 
-function AgentInspector({ id, onClose }: { id: string; onClose: () => void }) {
-  const e = (window as unknown as { __midasCity?: { agent: (id: string) => import('../city/engine.ts').Agent | null } }).__midasCity;
-  const a = e?.agent(id);
+function AgentInspector({ id, events, head }: { id: string; events: DomainEvent[]; head: (t: string, s?: string) => ReactNode }) {
+  const a = getCity()?.agent(id);
   if (!a) return <p className="faint">That courier has finished its journey.</p>;
+  const p = PERSONA[a.kind];
+  // delivery history: real persisted events this courier type has carried (most recent first)
+  const history = events.filter((e) => journeyForEvent(e)?.agent === a.kind && e.id !== a.eventId).slice(0, 4);
   return (
     <div className="stack" style={{ gap: 8 }} data-testid="agent-inspector">
-      <div className="spread">
-        <strong>{a.label}</strong>
-        <button type="button" className="btn sm ghost icon" aria-label="Close inspector" onClick={onClose}>
-          ×
-        </button>
-      </div>
+      {head(`${p.name}`, `${p.role} · ${AGENT_LABEL[a.kind]}`)}
+      <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+        {p.duty}
+      </p>
       <dl className="kv" style={{ gridTemplateColumns: '90px 1fr' }}>
-        <dt>Agent</dt>
-        <dd>{a.kind}</dd>
+        <dt>Status</dt>
+        <dd>{a.phase === 'waiting' ? 'Waiting for ledger confirmation' : a.phase === 'failing' ? `Failed — ${a.failMessage}` : a.replay ? 'Replay (visual only)' : a.phase === 'delivering' ? 'Delivered' : 'Delivering a committed event'}</dd>
         <dt>Route</dt>
         <dd>
           {DISTRICT_LABEL[a.journey.from]} → {DISTRICT_LABEL[a.journey.to]}
         </dd>
-        <dt>Status</dt>
-        <dd>{a.phase === 'waiting' ? 'Waiting for ledger confirmation' : a.phase === 'failing' ? `Failed — ${a.failMessage}` : a.replay ? 'Replay (visual only)' : 'Delivering a committed event'}</dd>
+        <dt>Carrying</dt>
+        <dd>{a.label}</dd>
         {a.amountText && (
           <>
             <dt>Amount</dt>
-            <dd className="num">{a.amountText}</dd>
+            <dd className="num">{isPrivate() ? '•••••' : a.amountText}</dd>
           </>
         )}
         {a.eventId && (
@@ -360,6 +517,21 @@ function AgentInspector({ id, onClose }: { id: string; onClose: () => void }) {
           Follow
         </button>
       </div>
+      {history.length > 0 && (
+        <div>
+          <div className="eyebrow plain" style={{ marginBottom: 4 }}>
+            Earlier deliveries (recorded events)
+          </div>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 3, fontSize: 12 }}>
+            {history.map((e) => (
+              <li key={e.id} className="spread">
+                <span className="truncate">{eventTitle(e)}</span>
+                <span className="faint">{timeAgo(e.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

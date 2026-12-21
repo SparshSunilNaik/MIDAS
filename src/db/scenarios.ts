@@ -12,11 +12,11 @@ import {
   type ScenarioSpec,
   type ScenarioSpecInput,
 } from '../core/forecast.ts';
-import { addMonthsToMonth, monthOf, todayIn } from '../core/dates.ts';
+import { addMonthsToMonth, monthEnd, monthOf, monthsBetween, monthStart, todayIn } from '../core/dates.ts';
 import { newId } from '../core/ids.ts';
 import { LedgerError } from '../core/ledger.ts';
 import { toDecimalString } from '../core/money.ts';
-import { categoryMonthly, monthlyFlows, snapshot } from './analytics.ts';
+import { categoryMonthly, LIQUID_SUBTYPES, monthlyFlows, snapshot } from './analytics.ts';
 import type { Actor, Space } from './space.ts';
 import { all, get, nowIso, run } from './sqlite.ts';
 
@@ -36,15 +36,54 @@ export interface BaselineInfo {
 }
 
 /**
+ * Average monthly transfers between LIQUID accounts (cash/bank/wallet/savings) and non-liquid
+ * balance-sheet accounts — investment and other assets, loans and other non-card liabilities —
+ * over the window. These are neither income nor expense (so absent from cash-flow averages) yet
+ * they move liquid money every month: a SIP into an index fund, loan principal, borrowing.
+ * Credit cards are excluded because card spending is already counted as expense when incurred.
+ * Only entries that touch a liquid account count; reversals net out naturally.
+ */
+function otherLiquidFlows(space: Space, from: string, to: string, n: number) {
+  const base = space.baseCurrency;
+  const liquid = LIQUID_SUBTYPES.map((s) => `'${s}'`).join(',');
+  const rows = all<{ id: string; name: string; s: number }>(
+    space.db,
+    `SELECT a.id, a.name, SUM(l.amount_minor) s
+       FROM journal_lines l JOIN accounts a ON a.id = l.account_id JOIN journal_entries e ON e.id = l.entry_id
+      WHERE e.date >= ? AND e.date <= ? AND l.currency = ?
+        AND ((a.type = 'asset' AND a.subtype NOT IN (${liquid})) OR (a.type = 'liability' AND a.subtype <> 'credit_card'))
+        AND EXISTS (SELECT 1 FROM journal_lines x JOIN accounts xa ON xa.id = x.account_id
+                     WHERE x.entry_id = e.id AND xa.type = 'asset' AND xa.subtype IN (${liquid}))
+      GROUP BY a.id`,
+    monthStart(from),
+    monthEnd(to),
+    base,
+  );
+  // money INTO a non-liquid account (debit, +) left the liquid accounts: flow = −signed sum
+  return rows.map((r) => ({ id: r.id, name: r.name, monthly: Math.round(-r.s / n) })).filter((r) => r.monthly !== 0);
+}
+
+/**
  * Baseline = averages over the trailing `lookbackMonths` COMPLETE months before the current
  * month. Projection starts next month from today's posted liquid balance.
  */
 export function buildBaseline(space: Space, opts: BaselineOptions = {}): BaselineInfo {
   const today = opts.today ?? todayIn();
-  const n = Math.min(Math.max(opts.lookbackMonths ?? 6, 1), 36);
+  const requested = Math.min(Math.max(opts.lookbackMonths ?? 6, 1), 36);
   const month = monthOf(today);
-  const from = addMonthsToMonth(month, -n);
   const to = addMonthsToMonth(month, -1);
+  // Average only over months that have history: a space started 2 months ago must not have its
+  // averages diluted by 4 empty months. The first month with any income/expense activity bounds it.
+  const first = get<{ d: string | null }>(
+    space.db,
+    `SELECT MIN(e.date) d FROM journal_entries e WHERE EXISTS (
+       SELECT 1 FROM journal_lines l JOIN accounts a ON a.id = l.account_id
+        WHERE l.entry_id = e.id AND a.type IN ('income','expense'))`,
+  )?.d;
+  const earliest = addMonthsToMonth(month, -requested);
+  const firstMonth = first && monthOf(first) > earliest ? monthOf(first) : earliest;
+  const n = firstMonth > to ? requested : monthsBetween(firstMonth, to) + 1;
+  const from = firstMonth > to ? earliest : firstMonth;
   const flows = monthlyFlows(space, from, to);
   const totalIncome = flows.reduce((s, f) => s + f.income, 0);
   const totalExpense = flows.reduce((s, f) => s + f.expense, 0);
@@ -73,6 +112,7 @@ export function buildBaseline(space: Space, opts: BaselineOptions = {}): Baselin
     liabilities: snap.accounts
       .filter((a) => a.type === 'liability' && a.currency === space.baseCurrency && a.balance !== 0)
       .map((a) => ({ id: a.id, name: a.name, balance: a.balance })),
+    otherLiquidFlows: otherLiquidFlows(space, from, to, n),
   };
   return {
     baseline,

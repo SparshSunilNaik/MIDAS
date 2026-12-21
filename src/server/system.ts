@@ -3,7 +3,7 @@
  * Lives in <dataDir>/system.db. Each space is a separate SQLite file in <dataDir>/spaces/.
  */
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { newId, randomToken } from '../core/ids.ts';
@@ -25,6 +25,17 @@ export interface SpaceInfo {
   kind: 'showcase' | 'personal' | 'restored';
   baseCurrency: string;
   createdAt: string;
+}
+
+export interface SessionSummary {
+  /** Short public handle (a hash of the stored session hash) — safe to display and to revoke by. */
+  handle: string;
+  current: boolean;
+  createdAt: string;
+  lastSeen: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+  activeSpace: string;
 }
 
 export interface Session {
@@ -63,6 +74,13 @@ const SYSTEM_SCHEMA = `
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
+/** MCP clients may open the fictional showcase, and any other space only after explicit owner opt-in. */
+export function mcpAccessAllowed(system: SystemStore, spaceId: string): boolean {
+  const info = system.spaceInfo(spaceId);
+  if (!info) return false;
+  return info.kind === 'showcase' || system.setting(`mcp.allow.${spaceId}`) === '1';
+}
+
 export class SystemStore {
   db: Db;
   dataDir: string;
@@ -71,6 +89,15 @@ export class SystemStore {
   constructor(dataDir: string) {
     this.dataDir = resolve(dataDir);
     mkdirSync(join(this.dataDir, 'spaces'), { recursive: true, mode: 0o700 });
+    if (process.platform !== 'win32') {
+      for (const d of [this.dataDir, join(this.dataDir, 'spaces')]) {
+        try {
+          chmodSync(d, 0o700); // owner-only, even if the folder pre-existed with looser permissions
+        } catch {
+          /* best effort */
+        }
+      }
+    }
     this.db = openDb(join(this.dataDir, 'system.db'));
     this.db.exec(SYSTEM_SCHEMA);
   }
@@ -185,6 +212,44 @@ export class SystemStore {
 
   deleteSession(sessionId: string) {
     run(this.db, 'DELETE FROM sessions WHERE id = ?', sessionId);
+  }
+
+  /**
+   * Active (unexpired) sessions. Only a short public handle derived from the stored hash is
+   * exposed — never the cookie token, the full hash or the CSRF secret.
+   */
+  listSessions(currentId: string): SessionSummary[] {
+    const now = Date.now();
+    run(this.db, 'DELETE FROM sessions WHERE expires_at < ? OR last_seen < ?', now, now - SESSION_IDLE_MS);
+    return all<{ id: string; active_space: string; created_at: number; last_seen: number; expires_at: number }>(
+      this.db,
+      'SELECT id, active_space, created_at, last_seen, expires_at FROM sessions ORDER BY last_seen DESC',
+    ).map((r) => ({
+      handle: SystemStore.handle(r.id),
+      current: r.id === currentId,
+      createdAt: new Date(r.created_at).toISOString(),
+      lastSeen: new Date(r.last_seen).toISOString(),
+      idleExpiresAt: new Date(Math.min(r.last_seen + SESSION_IDLE_MS, r.expires_at)).toISOString(),
+      absoluteExpiresAt: new Date(r.expires_at).toISOString(),
+      activeSpace: r.active_space,
+    }));
+  }
+
+  static handle(sessionId: string): string {
+    return createHash('sha256').update(`handle:${sessionId}`).digest('hex').slice(0, 10);
+  }
+
+  /** Revoke the session with this public handle. Returns true if one was removed. */
+  revokeSession(handle: string): boolean {
+    if (!/^[0-9a-f]{10}$/.test(handle)) return false;
+    const target = all<{ id: string }>(this.db, 'SELECT id FROM sessions').find((r) => SystemStore.handle(r.id) === handle);
+    if (!target) return false;
+    run(this.db, 'DELETE FROM sessions WHERE id = ?', target.id);
+    return true;
+  }
+
+  revokeOtherSessions(currentId: string): number {
+    return Number(run(this.db, 'DELETE FROM sessions WHERE id <> ?', currentId).changes);
   }
 
   // ---------------------------------------------------------------- spaces

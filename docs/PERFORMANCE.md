@@ -12,7 +12,44 @@ node scripts/benchmark.ts --browser  # also headless-Chromium city measurements
 
 The script creates temporary databases (deleted afterwards), posts deterministic synthetic transactions through the normal ledger engine, verifies ledger integrity, and prints a Markdown report.
 
-## Measured results (verbatim output)
+## Measured results — v1.0.0-rc.1 (verbatim output)
+
+Includes the v1.0 city: lighting model, ambient residents, sky traffic, shooting stars, richer couriers and celebrations (night lighting, clear weather, residents on).
+
+Machine: Apple M4 × 10, 24 GB RAM, darwin 27.2.0, Node 26.15.1. Date: 2026-12-21.
+
+Median of 7 runs unless noted. All data synthetic.
+
+| Dataset (journal entries) | Post throughput | List page (50) | Search | Balances | Snapshot | 12-month cash flow | Budget status | 120-month scenario |
+|---|---|---|---|---|---|---|---|---|
+| 0 | — | 0.03 ms | 0.04 ms | 0.04 ms | 0.09 ms | 0.05 ms | 0.05 ms | 0.57 ms |
+| 500 | 3,815 /s | 0.21 ms | 0.18 ms | 0.15 ms | 0.50 ms | 0.30 ms | 0.18 ms | 2.51 ms |
+| 5,000 | 4,082 /s | 0.22 ms | 1.36 ms | 1.24 ms | 11.1 ms | 5.31 ms | 4.23 ms | 20.9 ms |
+| 50,000 | 3,987 /s | 0.23 ms | 6.85 ms | 34.8 ms | 136.0 ms | 75.4 ms | 65.7 ms | 305.4 ms |
+
+CSV import of 5,000 rows (208 KB): preview 47.0 ms (5000 ready), commit 839.8 ms (5000 posted, one transaction), duplicate re-check 1699.8 ms (5000 duplicates).
+
+Browser (headless Chromium 1440×900 @2×, showcase data with ~590 entries):
+
+- Authenticated page load to first figures: 109 ms (DOMContentLoaded 41 ms, load 41 ms).
+- City render cost per frame with 6 couriers walking: median 1.10 ms, p95 1.60 ms (196 frames); display rate 60 fps in headless mode.
+- Main-thread busy time: 3.1% idle-ambient (≈8 fps), 0.10% paused, 14.6% while couriers walk.
+- JS heap in use: 6.0 MB.
+
+### Before / after (same harness, same machine)
+
+| City metric | v0.9.0 | v1.0.0-rc.1 |
+|---|---|---|
+| Render cost per frame, 6 couriers (median) | 1.20 ms | 1.10 ms |
+| Main-thread busy, idle ambient | 4.3 % | 3.1 % |
+| Main-thread busy, paused | 0.18 % | 0.10 % |
+| Main-thread busy, couriers walking | 17.2 % | 14.6 % |
+
+The first v1.0 build measured 2.2 ms/frame and 6.4 % idle because the sky gradient, stars and planet were recomposed every frame; caching the composed sky per lighting state (`CityEngine.skyLayer`) brought it below the v0.9 figures. Server-side numbers are within run-to-run variance of v0.9 (the per-line amount ceiling adds one comparison).
+
+The static showcase (`npm run build:showcase`, measured by its own test suite): ~768 KB on disk (~442 KB JS, ≈128 KB gzip, plus fonts), first figures in ≈104 ms from a local static server.
+
+### v0.9.0 baseline (for comparison)
 
 Machine: Apple M4 × 10, 24 GB RAM, darwin 27.2.0, Node 26.15.1. Date: 2026-12-21.
 

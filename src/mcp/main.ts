@@ -6,6 +6,10 @@
  *   MIDAS_DATA_DIR  data directory (default ~/.midas)
  *   MIDAS_SPACE     space id to expose (default "showcase" — fictional demo data)
  *
+ * Space authorization: only the ONE space named by MIDAS_SPACE is ever opened. Any space other
+ * than the fictional showcase is refused unless the owner enabled "MCP access" for that space in
+ * MIDAS → Settings → AI & MCP access (system setting `mcp.allow.<spaceId>` = '1').
+ *
  * stdout is reserved for the MCP protocol; all logging goes to stderr.
  */
 import { homedir } from 'node:os';
@@ -16,9 +20,12 @@ import { z } from 'zod';
 import { TOOLS, type ToolDef } from '../ai/tools.ts';
 import { todayIn } from '../core/dates.ts';
 import { ensureShowcase } from '../server/app.ts';
-import { SHOWCASE_ID, SystemStore } from '../server/system.ts';
+import { mcpAccessAllowed, SHOWCASE_ID, SystemStore } from '../server/system.ts';
 
 const log = (...a: unknown[]) => console.error('[midas-mcp]', ...a);
+
+// new files (databases, WAL/SHM, backups) are created owner-only: 0600 files, 0700 folders
+if (process.platform !== 'win32') process.umask(0o077);
 
 const dataDir = process.env.MIDAS_DATA_DIR || join(homedir(), '.midas');
 const spaceId = process.env.MIDAS_SPACE || SHOWCASE_ID;
@@ -30,6 +37,14 @@ const info = system.spaceInfo(spaceId);
 if (!info) {
   log(`Space "${spaceId}" does not exist in ${dataDir}. Available: ${system.spaces().map((s) => s.id).join(', ')}`);
   process.exit(2);
+}
+if (info.kind !== 'showcase' && !mcpAccessAllowed(system, spaceId)) {
+  log(
+    `Refusing to expose "${info.name}" (${spaceId}): MCP access for this space is off. ` +
+      'Enable it in MIDAS → Settings → AI & MCP access, then restart your MCP client.',
+  );
+  system.close();
+  process.exit(3);
 }
 const space = system.openSpace(spaceId);
 
@@ -70,6 +85,32 @@ for (const tool of TOOLS as readonly ToolDef[]) {
     },
   );
 }
+
+server.registerTool(
+  'space_info',
+  {
+    title: 'Connected MIDAS space',
+    description: 'Which MIDAS finance space this MCP connection exposes (name, kind, base currency, whether it is the fictional showcase). Read-only.',
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  async () => ({
+    content: [
+      {
+        type: 'text' as const,
+        text: JSON.stringify({
+          id: info.id,
+          name: info.name,
+          kind: info.kind,
+          baseCurrency: info.baseCurrency,
+          showcase: info.kind === 'showcase',
+          note: info.kind === 'showcase' ? 'Fictional demo data — not anyone’s real finances.' : 'Owner-authorised private space. Proposals still require approval in MIDAS.',
+          otherSpacesAccessible: false,
+        }),
+      },
+    ],
+  }),
+);
 
 server.registerPrompt(
   'midas-monthly-review',

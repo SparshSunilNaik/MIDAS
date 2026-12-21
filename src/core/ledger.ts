@@ -5,7 +5,7 @@
  * Sign convention for journal lines: positive amount = DEBIT, negative amount = CREDIT.
  * A journal balances when the signed line amounts sum to exactly zero.
  */
-import { assertMinor, isSupportedCurrency, MoneyError, sumMinor } from './money.ts';
+import { assertMinor, isSupportedCurrency, MAX_AMOUNT_MINOR, MoneyError, sumMinor } from './money.ts';
 
 export const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
@@ -119,6 +119,9 @@ export function validateDraft(draft: JournalDraft, accounts: ReadonlyMap<string,
       fail('invalid_amount', (e as MoneyError).message);
     }
     if (line.amount === 0) fail('zero_line', `Line ${i + 1} has a zero amount`);
+    if (Math.abs(line.amount) > MAX_AMOUNT_MINOR) {
+      fail('amount_too_large', `Line ${i + 1} exceeds the per-amount ceiling of 10^14 minor units`);
+    }
     const acct = accounts.get(line.accountId);
     if (!acct) fail('unknown_account', `Line ${i + 1} references an unknown account`);
     else {

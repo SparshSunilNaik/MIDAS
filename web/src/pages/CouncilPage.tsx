@@ -22,7 +22,22 @@ interface Controller {
   workflows: string[];
   models?: { name: string; parameterSize: string | null }[];
   detail?: string;
+  privacy: string;
+  verification: { status: 'automated-tests' | 'live-tested' | 'connection-verified' | 'configured-only'; label: string; date: string; evidence: string };
 }
+
+const VERIFY_TAG: Record<Controller['verification']['status'], string> = {
+  'automated-tests': 'mint',
+  'live-tested': 'mint',
+  'connection-verified': 'cyan',
+  'configured-only': '',
+};
+const VERIFY_GLYPH: Record<Controller['verification']['status'], string> = {
+  'automated-tests': '✓',
+  'live-tested': '✓',
+  'connection-verified': '◐',
+  'configured-only': '○',
+};
 interface Settings {
   ollamaEnabled: boolean;
   ollamaModel: string | null;
@@ -180,6 +195,9 @@ function ControllerDetail({ c }: { c: Controller }) {
           <span className={`tag ${c.directExecution ? 'gold' : ''}`}>
             {c.directExecution ? 'Runs from MIDAS' : 'Not launched by MIDAS'}
           </span>
+          <span className={`tag ${VERIFY_TAG[c.verification.status]}`} title={`Verified ${c.verification.date}`} data-testid="verification-tag">
+            {VERIFY_GLYPH[c.verification.status]} {c.verification.label}
+          </span>
         </div>
       </div>
       <dl className="kv">
@@ -205,6 +223,15 @@ function ControllerDetail({ c }: { c: Controller }) {
         <dd>{c.directExecutionReason}</dd>
         <dt>Billing</dt>
         <dd>{c.billing}</dd>
+        <dt>Privacy</dt>
+        <dd>{c.privacy}</dd>
+        <dt>Verification</dt>
+        <dd>
+          <strong>{c.verification.label}</strong> <span className="faint">· {c.verification.date}</span>
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+            {c.verification.evidence}
+          </div>
+        </dd>
         {c.detail && (
           <>
             <dt>Status detail</dt>
@@ -593,6 +620,9 @@ export function CouncilPage() {
               <Portrait id={c.id} online={c.available} />
               <span className="seat-name">{c.name}</span>
               <span className="seat-role">{c.kind === 'mcp-client' ? (c.installed ? '◆ CLI found · via MCP' : '○ not installed') : c.available ? '● available' : '○ unavailable'}</span>
+              <span className="seat-verify">
+                {VERIFY_GLYPH[c.verification.status]} {c.verification.label}
+              </span>
             </button>
           ))}
           {!controllers.length && (

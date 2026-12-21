@@ -36,6 +36,8 @@ export interface Prefs {
   highContrast: boolean;
   simpleCity: boolean;
   composerCollapsed: boolean;
+  activityCollapsed: boolean;
+  privacy: boolean;
 }
 
 interface State {
@@ -44,13 +46,14 @@ interface State {
   toasts: Toast[];
   dataVersion: number;
   entryId: string | null;
-  composer: { open: boolean; type?: string };
+  composer: { open: boolean; type?: string; draft?: Record<string, string> };
+  observe: boolean;
 }
 
 const systemReduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function loadPrefs(): Prefs {
-  const base: Prefs = { reducedMotion: !!systemReduced, speed: 1, paused: false, highContrast: false, simpleCity: false, composerCollapsed: false };
+  const base: Prefs = { reducedMotion: !!systemReduced, speed: 1, paused: false, highContrast: false, simpleCity: false, composerCollapsed: false, activityCollapsed: false, privacy: false };
   try {
     const raw = localStorage.getItem('midas.prefs');
     if (raw) return { ...base, ...JSON.parse(raw) };
@@ -67,6 +70,7 @@ let state: State = {
   dataVersion: 0,
   entryId: null,
   composer: { open: false },
+  observe: false,
 };
 const listeners = new Set<() => void>();
 
@@ -119,8 +123,13 @@ export function openEntry(id: string | null) {
   setState({ entryId: id });
 }
 
-export function openComposer(type?: string) {
-  setState({ composer: { open: true, type } });
+export function openComposer(type?: string, draft?: Record<string, string>) {
+  setState({ composer: { open: true, type, draft } });
+}
+
+export function setObserve(on: boolean) {
+  setState({ observe: on });
+  document.documentElement.dataset.observe = on ? '1' : '0';
 }
 export function closeComposer() {
   setState({ composer: { open: false } });

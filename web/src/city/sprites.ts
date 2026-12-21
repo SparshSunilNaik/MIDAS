@@ -50,7 +50,10 @@ const LEGS: Record<string, Grid> = {
   jump: ['..KbK..KbK..', '............', '............'],
 };
 
-const ART: Record<AgentKind, AgentArt> = {
+export type CitizenKind = 'citizen1' | 'citizen2' | 'citizen3';
+export type SpriteKind = AgentKind | CitizenKind;
+
+const ART: Record<SpriteKind, AgentArt> = {
   courier: {
     palette: { K: P.ink, W: P.bone, V: P.cyan, B: P.steel, b: P.slate, A: P.gold, a: P.goldLo, X: P.goldHi },
     body: [
@@ -148,6 +151,55 @@ const ART: Record<AgentKind, AgentArt> = {
       '....KbbK....',
     ],
   },
+  // ---- ambient residents: muted palettes, dim visors, no parcels — clearly not couriers
+  citizen1: {
+    palette: { K: P.ink, W: '#B9C2CC', V: '#7F95A6', B: '#3C4F66', b: '#2C3A4E', A: '#5E7C8A', a: '#465E6B', X: '#6B5B4A' },
+    body: [
+      '....KKKK....',
+      '...KAAAAK...',
+      '..KAAAAAAK..',
+      '..KWVVVVWK..',
+      '..KWWWWWWK..',
+      '...KKKKKK...',
+      '..KBBBBBBK..',
+      '.KBBBBBBBKX.',
+      '.KBBBBBBBKX.',
+      '.KbBBBBBbKK.',
+      '..KbbbbbbK..',
+    ],
+  },
+  citizen2: {
+    palette: { K: P.ink, W: '#C8C0B4', V: '#8C8478', B: '#4A3E5C', b: '#382F47', A: '#8A6F55', a: '#6A5440', X: '#C9C2B0' },
+    body: [
+      '...KKKKKK...',
+      '..KAAAAAAK..',
+      '.KKKKKKKKKK.',
+      '..KWVVVVWK..',
+      '..KWWWWWWK..',
+      '...KKKKKK...',
+      '..KBXXXXBK..',
+      '.KBBXXXXBBK.',
+      '.KBBXXXXBBK.',
+      '.KbBXXXXBbK.',
+      '..KbbbbbbK..',
+    ],
+  },
+  citizen3: {
+    palette: { K: P.ink, W: '#AEB6C2', V: '#7C8796', B: '#5A5070', b: '#433B56', A: '#7A8A9A', a: '#5C6A78', X: '#8A6A44' },
+    body: [
+      '.....K......',
+      '....KAK.....',
+      '...KKKKK....',
+      '..KAAAAAK...',
+      '..KWVVVWK...',
+      '..KWWWWWK...',
+      '...KKKKK....',
+      '..KBBBBBK.X.',
+      '.KBBBBBBBKX.',
+      '.KbBBBBBbKX.',
+      '..KbbbbbK.X.',
+    ],
+  },
 };
 
 export type Pose = 'stand' | 'walk1' | 'walk2' | 'walk3' | 'jump' | 'hover';
@@ -172,8 +224,8 @@ function paint(ctx: CanvasRenderingContext2D, grid: Grid, palette: Record<string
 const POSES: Pose[] = ['stand', 'walk1', 'walk2', 'walk3', 'jump', 'hover'];
 
 /** Pre-render every agent × pose × facing into one atlas canvas (sprite batching). */
-export function buildAgentAtlas(): { canvas: HTMLCanvasElement; frame: (kind: AgentKind, pose: Pose, flip: boolean) => [number, number] } {
-  const kinds = Object.keys(ART) as AgentKind[];
+export function buildAgentAtlas(): { canvas: HTMLCanvasElement; frame: (kind: SpriteKind, pose: Pose, flip: boolean) => [number, number] } {
+  const kinds = Object.keys(ART) as SpriteKind[];
   const canvas = document.createElement('canvas');
   canvas.width = SPRITE_W * POSES.length * 2;
   canvas.height = SPRITE_H * kinds.length;
@@ -230,4 +282,14 @@ export const AGENT_ACCENT: Record<AgentKind, string> = {
   analyst: P.violet,
   inspector: P.amber,
   researcher: P.silver,
+};
+
+/** Parcel silhouette per courier type, so each agent's cargo is recognisable at a glance. */
+export const PARCEL_SHAPE: Record<AgentKind, 'box' | 'scroll' | 'pouch' | 'orb' | 'clipboard' | 'folio'> = {
+  courier: 'box',
+  archivist: 'scroll',
+  gardener: 'pouch',
+  analyst: 'orb',
+  inspector: 'clipboard',
+  researcher: 'folio',
 };

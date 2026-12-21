@@ -5,7 +5,7 @@ import { EntryDrawer } from './components/EntryDrawer.tsx';
 import { Toasts } from './components/Toasts.tsx';
 import { api, setCsrf, setUnauthorizedHandler } from './lib/api.ts';
 import { Link, navigate, usePath } from './lib/router.tsx';
-import { type AuthState, closeComposer, getState, invalidate, openComposer, setState, toast, useStore } from './lib/store.ts';
+import { type AuthState, closeComposer, getState, invalidate, openComposer, setObserve, setPrefs, setState, toast, useStore } from './lib/store.ts';
 import type { DomainEvent } from './lib/types.ts';
 import { AuthPage } from './pages/AuthPage.tsx';
 import { CityPage } from './pages/CityPage.tsx';
@@ -123,7 +123,67 @@ function ComposerModal() {
             ×
           </button>
         </div>
-        <Composer initialType={c.type} onDone={closeComposer} />
+        <Composer initialType={c.type} draft={c.draft} onDone={closeComposer} />
+      </div>
+    </>
+  );
+}
+
+function PrivacyToggle() {
+  const privacy = useStore((s) => s.prefs.privacy);
+  return (
+    <button
+      type="button"
+      className="btn sm ghost icon hide-mobile"
+      aria-pressed={privacy}
+      aria-label={privacy ? 'Show amounts (privacy mode is on)' : 'Hide amounts and account names (privacy mode)'}
+      title="Privacy mode (P)"
+      onClick={() => setPrefs({ privacy: !privacy })}
+      data-testid="topbar-privacy"
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
+        <path fill="currentColor" d="M5 4h6v1h2v1h1v1h1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2V9H1V7h1V6h1V5h2zm1 2v1H5v2h1v1h4V9h1V7h-1V6z" />
+        {privacy && <path fill="currentColor" d="M2 2h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-1v-1h-1v-1h-1v-1h-1v-1h-1V9H9V8H8V7H7V6H6V5H5V4H4V3H3V2H2z" />}
+      </svg>
+    </button>
+  );
+}
+
+function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  const rows: [string, string][] = [
+    ['N', 'Record a transaction'],
+    ['O', 'Observation mode (Esc to leave)'],
+    ['P', 'Privacy mode — hide amounts and names'],
+    ['/', 'Search the ledger'],
+    ['?', 'This help'],
+  ];
+  return (
+    <>
+      <div className="scrim" onClick={onClose} aria-hidden="true" />
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="kb-title" style={{ padding: 22, width: 'min(420px, calc(100vw - 24px))' }}>
+        <div className="spread" style={{ marginBottom: 12 }}>
+          <h2 id="kb-title" className="display" style={{ margin: 0, fontSize: 26, fontWeight: 400 }}>
+            Keyboard shortcuts
+          </h2>
+          <button type="button" className="btn ghost icon" aria-label="Close" onClick={onClose} autoFocus>
+            ×
+          </button>
+        </div>
+        <dl className="kv" style={{ gridTemplateColumns: '48px 1fr' }}>
+          {rows.map(([k, d]) => (
+            <div key={k} style={{ display: 'contents' }}>
+              <dt>
+                <kbd className="kbd">{k}</kbd>
+              </dt>
+              <dd>{d}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </>
   );
@@ -198,13 +258,36 @@ export function App() {
 
   useEventPoller(auth.authenticated);
 
+  const [help, setHelp] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const st = getState();
+      if (e.key === 'Escape' && st.observe) {
+        setObserve(false);
+        return;
+      }
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
-      if (e.key === 'n' && !e.metaKey && !e.ctrlKey && auth.authenticated) {
+      if (e.metaKey || e.ctrlKey || e.altKey || !auth.authenticated) return;
+      if (st.entryId || st.composer.open) return;
+      if (e.key === 'n') {
         e.preventDefault();
         openComposer();
+      } else if (e.key === 'o') {
+        e.preventDefault();
+        if (location.pathname !== '/') navigate('/');
+        setObserve(!st.observe);
+      } else if (e.key === 'p') {
+        e.preventDefault();
+        setPrefs({ privacy: !st.prefs.privacy });
+        toast({ kind: 'info', title: st.prefs.privacy ? 'Privacy mode off' : 'Privacy mode on', body: st.prefs.privacy ? undefined : 'Amounts and account names are hidden on screen.' }, 2200);
+      } else if (e.key === '/') {
+        e.preventDefault();
+        if (!location.pathname.startsWith('/ledger')) navigate('/ledger');
+        setTimeout(() => (document.querySelector('[data-testid="ledger-search"]') as HTMLInputElement | null)?.focus(), 120);
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setHelp(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -262,6 +345,7 @@ export function App() {
           ))}
         </nav>
         <div className="right">
+          <PrivacyToggle />
           <SpaceSwitcher />
           <button type="button" className="btn primary sm hide-mobile" onClick={() => openComposer()} title="Record a transaction (N)" data-testid="record-btn">
             + Record
@@ -289,6 +373,7 @@ export function App() {
       </nav>
       <EntryDrawer />
       <ComposerModal />
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <Toasts />
     </>
   );

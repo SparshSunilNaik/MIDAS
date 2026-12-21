@@ -1,3 +1,4 @@
+import { chmodSync, existsSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 export type Db = DatabaseSync;
@@ -12,7 +13,23 @@ export function openDb(path: string): Db {
     PRAGMA busy_timeout = 5000;
     PRAGMA trusted_schema = OFF;
   `);
+  restrictFile(path);
   return db;
+}
+
+/**
+ * Owner-only permissions (0600) for a database file and its WAL/SHM companions on POSIX.
+ * Financial data must not be readable by other local users. No-op on Windows (ACLs differ).
+ */
+export function restrictFile(path: string): void {
+  if (process.platform === 'win32' || path === ':memory:' || path === '') return;
+  for (const p of [path, `${path}-wal`, `${path}-shm`]) {
+    try {
+      if (existsSync(p)) chmodSync(p, 0o600);
+    } catch {
+      /* best effort: never fail opening because of permissions hardening */
+    }
+  }
 }
 
 const depth = new WeakMap<Db, number>();

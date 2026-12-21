@@ -1,0 +1,62 @@
+/* Showcase-only additions on top of the MIDAS design system (web/src/styles/app.css). */
+:root {
+  --banner-h: 36px;
+}
+.sc-banner {
+  position: sticky;
+  top: 0;
+  z-index: 41;
+  min-height: var(--banner-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 20px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: linear-gradient(90deg, rgba(184, 163, 240, 0.12), rgba(232, 193, 118, 0.08));
+  border-bottom: 1px solid rgba(184, 163, 240, 0.25);
+}
+.sc-banner strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.sc-topbar {
+  top: var(--banner-h);
+  gap: 16px;
+}
+.sc-stage {
+  height: calc(100vh - var(--nav-h) - var(--banner-h));
+}
+.sc-pre {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: rgba(6, 9, 18, 0.7);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  line-height: 1.6;
+}
+.activity-item:disabled {
+  cursor: default;
+}
+input[type='range'] {
+  accent-color: var(--gold);
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .sc-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 8px 16px;
+  }
+  .sc-topbar {
+    position: relative;
+    top: 0;
+  }
+  .sc-stage {
+    height: auto;
+  }
+}

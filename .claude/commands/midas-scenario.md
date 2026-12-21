@@ -1,7 +1,7 @@
 ---
 description: Run a deterministic MIDAS what-if scenario (e.g. "rent +15% for 12 months")
 argument-hint: "<scenario in words>"
-allowed-tools: mcp__midas__forecast_baseline, mcp__midas__run_scenario, mcp__midas__list_accounts, mcp__midas__get_snapshot
+allowed-tools: mcp__midas__space_info, mcp__midas__forecast_baseline, mcp__midas__run_scenario, mcp__midas__list_accounts, mcp__midas__get_snapshot
 ---
 Scenario requested: $ARGUMENTS
 

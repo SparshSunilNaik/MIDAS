@@ -17,7 +17,7 @@ import type { District } from '../core/city.ts';
 import { addDays, addMonths, addMonthsToMonth, daysBetween, isValidTimeZone, monthEnd, monthOf, monthsBetween, monthStart, parseDate, todayIn } from '../core/dates.ts';
 import { newId } from '../core/ids.ts';
 import { isValidDate, LedgerError, type Operation, operationToDraft } from '../core/ledger.ts';
-import { assertMinor } from '../core/money.ts';
+import { assertMinor, assertWithinCeiling } from '../core/money.ts';
 import { categoryMonthly } from './analytics.ts';
 import type { Actor, PostResult, Space } from './space.ts';
 import { all, get, nowIso, run, tx } from './sqlite.ts';
@@ -56,6 +56,7 @@ export function setBudget(space: Space, input: { categoryId: string; month: stri
   if (!cat || cat.type !== 'expense') throw new LedgerError('invalid_category', 'Budgets apply to expense categories');
   if (!MONTH_RE.test(input.month)) throw new LedgerError('invalid_month', 'Month must be YYYY-MM');
   assertMinor(input.amount);
+  assertWithinCeiling(input.amount, 'Budget');
   if (input.amount < 0) throw new LedgerError('invalid_amount', 'Budget cannot be negative');
   return tx(space.db, () => {
     const existing = get<BudgetRow>(space.db, 'SELECT * FROM budgets WHERE category_id = ? AND start_month = ?', input.categoryId, input.month);
@@ -209,6 +210,8 @@ export interface Goal {
   archived: boolean;
   createdAt: string;
   movements: { id: string; date: string; amount: number; note: string | null; createdAt: string }[];
+  /** Set when the earmarked account no longer covers all goals' reservations against it. */
+  overEarmarked: { accountBalance: number; earmarkedTotal: number; shortfall: number } | null;
 }
 
 export function createGoal(
@@ -219,6 +222,7 @@ export function createGoal(
   const name = input.name.trim();
   if (!name || name.length > 80) throw new LedgerError('invalid_name', 'Goal name must be 1–80 characters');
   assertMinor(input.target);
+  assertWithinCeiling(input.target, 'Goal target');
   if (input.target <= 0) throw new LedgerError('invalid_amount', 'Target must be greater than zero');
   if (input.deadline && !isValidDate(input.deadline)) throw new LedgerError('invalid_date', 'Invalid deadline');
   let currency = input.currency ?? space.baseCurrency;
@@ -257,6 +261,7 @@ export function updateGoal(space: Space, id: string, patch: { name?: string; tar
     }
     if (patch.target !== undefined) {
       assertMinor(patch.target);
+      assertWithinCeiling(patch.target, 'Goal target');
       if (patch.target <= 0) throw new LedgerError('invalid_amount', 'Target must be greater than zero');
       run(space.db, 'UPDATE goals SET target_minor = ? WHERE id = ?', patch.target, id);
     }
@@ -288,6 +293,36 @@ export function unearmarked(space: Space, accountId: string): number {
   return (space.balances().get(accountId) ?? 0) - earmarkedAgainst(space, accountId);
 }
 
+export interface EarmarkHealth {
+  accountId: string;
+  accountName: string;
+  currency: string;
+  balance: number;
+  earmarked: number;
+  free: number;
+  /** earmarked − balance when positive: later spending/reversals left goals reserving money that is no longer there. */
+  shortfall: number;
+}
+
+/**
+ * Pure read-only check: for every account that goals earmark against, compare total earmarks
+ * (including archived goals, whose reservations persist until released) with today's balance.
+ * Allocations are never modified automatically — the UI warns and the user decides.
+ */
+export function earmarkHealth(space: Space): EarmarkHealth[] {
+  const rows = all<{ account_id: string; name: string; currency: string; e: number }>(
+    space.db,
+    `SELECT g.account_id, a.name, a.currency, SUM(m.amount_minor) e
+       FROM goal_movements m JOIN goals g ON g.id = m.goal_id JOIN accounts a ON a.id = g.account_id
+      WHERE g.account_id IS NOT NULL GROUP BY g.account_id`,
+  );
+  const bal = space.balances();
+  return rows.map((r) => {
+    const balance = bal.get(r.account_id) ?? 0;
+    return { accountId: r.account_id, accountName: r.name, currency: r.currency, balance, earmarked: r.e, free: balance - r.e, shortfall: Math.max(r.e - balance, 0) };
+  });
+}
+
 export function moveGoal(
   space: Space,
   goalId: string,
@@ -295,6 +330,7 @@ export function moveGoal(
   actor: Actor = 'user',
 ) {
   assertMinor(input.amount);
+  assertWithinCeiling(input.amount, 'Goal movement');
   if (input.amount === 0) throw new LedgerError('invalid_amount', 'Amount cannot be zero');
   if (!isValidDate(input.date)) throw new LedgerError('invalid_date', 'Invalid date');
   const out = tx(space.db, () =>
@@ -334,6 +370,9 @@ export function moveGoal(
         currency: g.currency,
         date: input.date,
         description: input.note || (input.amount > 0 ? `Earmarked for ${g.name}` : `Released from ${g.name}`),
+        stageFrom: goalStage(g.allocated, g.target),
+        stageTo: goalStage(after, g.target),
+        progressBp: Math.min(Math.floor((after * 10_000) / g.target), 10_000),
       });
       space.audit(actor, input.amount > 0 ? 'goal.contributed' : 'goal.withdrawn', 'goal', goalId, { movementId: id, amount: input.amount, eventId: ev.id });
       return { movementId: id, eventId: ev.id };
@@ -367,8 +406,10 @@ export function listGoals(space: Space, includeArchived = false, today = todayIn
     space.db,
     'SELECT * FROM goal_movements ORDER BY date, created_at',
   );
+  const health = new Map(earmarkHealth(space).map((h) => [h.accountId, h]));
   return rows.map((r) => {
     const mv = moves.filter((m) => m.goal_id === r.id);
+    const h = r.account_id ? health.get(r.account_id) : undefined;
     const allocated = mv.reduce((s, m) => s + m.amount_minor, 0);
     const remaining = Math.max(r.target_minor - allocated, 0);
     let monthsLeft: number | null = null;
@@ -396,6 +437,7 @@ export function listGoals(space: Space, includeArchived = false, today = todayIn
       archived: !!r.archived,
       createdAt: r.created_at,
       movements: mv.map((m) => ({ id: m.id, date: m.date, amount: m.amount_minor, note: m.note, createdAt: m.created_at })),
+      overEarmarked: h && h.shortfall > 0 ? { accountBalance: h.balance, earmarkedTotal: h.earmarked, shortfall: h.shortfall } : null,
     };
   });
 }

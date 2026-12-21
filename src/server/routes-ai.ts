@@ -8,7 +8,7 @@ import { controllerStatuses } from '../ai/providers.ts';
 import { ANALYST_TASKS, TaskParamsSchema } from '../ai/report.ts';
 import { toolCatalog } from '../ai/tools.ts';
 import { type AppEnv, body, HttpError, query, rateLimit, zId } from './http.ts';
-import type { SystemStore } from './system.ts';
+import { mcpAccessAllowed, type SystemStore } from './system.ts';
 
 export function registerAiRoutes(app: Hono<AppEnv>, ctx: { today: () => string; system: SystemStore }) {
   const { today, system } = ctx;
@@ -23,6 +23,22 @@ export function registerAiRoutes(app: Hono<AppEnv>, ctx: { today: () => string; 
   });
 
   app.get('/api/ai/tools', (c) => c.json({ tools: toolCatalog() }));
+
+  // Per-space MCP authorization. The showcase is always available (fictional data);
+  // every other space must be enabled explicitly by the owner.
+  app.get('/api/ai/mcp-access', (c) =>
+    c.json({ spaces: system.spaces().map((s) => ({ id: s.id, name: s.name, kind: s.kind, allowed: mcpAccessAllowed(system, s.id), locked: s.kind === 'showcase' })) }),
+  );
+
+  app.put('/api/ai/mcp-access', async (c) => {
+    const b = await body(c, z.object({ spaceId: zId, allowed: z.boolean() }));
+    const info = system.spaceInfo(b.spaceId);
+    if (!info) throw new HttpError(404, 'not_found', 'Space not found');
+    if (info.kind === 'showcase') throw new HttpError(400, 'showcase', 'The fictional showcase is always available to MCP clients');
+    system.setSetting(`mcp.allow.${b.spaceId}`, b.allowed ? '1' : '0');
+    c.get('space').audit('user', b.allowed ? 'mcp.access.enabled' : 'mcp.access.disabled', 'space', b.spaceId, {});
+    return c.json({ id: info.id, allowed: b.allowed });
+  });
 
   app.get('/api/ai/settings', (c) => c.json(settings()));
 

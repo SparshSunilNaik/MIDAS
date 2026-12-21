@@ -103,7 +103,7 @@ export function registerFinanceRoutes(app: Hono<AppEnv>, ctx: { today: () => str
       flows: monthlyFlows(space, addMonthsToMonth(month, -11), month),
       budgets: budgetStatus(space, month),
       goals: listGoals(space, false, t),
-      due: dueOccurrences(space, t, 10),
+      due: dueOccurrences(space, undefined, 10), // each schedule uses its own time zone for "today"
       recentEvents: space.recentEvents(20),
       latestSeq: space.latestEventSeq(),
       integrity: space.verifyIntegrity(),
@@ -336,7 +336,7 @@ export function registerFinanceRoutes(app: Hono<AppEnv>, ctx: { today: () => str
   app.get('/api/recurring', (c) => {
     const space = c.get('space');
     const q = query(c, z.object({ horizon: z.coerce.number().int().min(0).max(366).default(30) }));
-    return c.json({ items: listRecurring(space), upcoming: dueOccurrences(space, today(), q.horizon), today: today() });
+    return c.json({ items: listRecurring(space), upcoming: dueOccurrences(space, undefined, q.horizon), today: today() });
   });
 
   app.post('/api/recurring', async (c) => {

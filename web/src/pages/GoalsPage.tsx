@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { markSeen, playEvent } from '../city/bus.ts';
-import { tree } from '../city/world.ts';
+import { plot } from '../city/world.ts';
 import { Money } from '../components/Money.tsx';
 import { api, ApiError, newRequestKey } from '../lib/api.ts';
 import { checkAmount, dayMonth, formatMoney, monthLabel, pct, shortDate } from '../lib/format.ts';
@@ -8,7 +8,16 @@ import { invalidate, openEntry, toast, useStore } from '../lib/store.ts';
 import type { Account, DomainEvent, DueItem, Goal } from '../lib/types.ts';
 import { useApi } from '../lib/useApi.ts';
 
-function GoalArt({ stage }: { stage: Goal['stage'] }) {
+const THEMES: { id: Goal['theme']; label: string }[] = [
+  { id: 'auto', label: 'Automatic (from the name)' },
+  { id: 'shield', label: 'Protective oak — safety funds' },
+  { id: 'travel', label: 'Lantern tree — travel' },
+  { id: 'tech', label: 'Crystal plant — technology' },
+  { id: 'home', label: 'Little house — home' },
+  { id: 'bloom', label: 'Blossom tree — anything else' },
+];
+
+function GoalArt({ stage, visual }: { stage: Goal['stage']; visual: Goal['visual'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!.getContext('2d')!;
@@ -17,9 +26,9 @@ function GoalArt({ stage }: { stage: Goal['stage'] }) {
     c.fillRect(4, 27, 24, 3);
     c.fillStyle = '#3E8A6A';
     c.fillRect(4, 27, 24, 1);
-    tree(c, 16, 28, stage);
-  }, [stage]);
-  return <canvas ref={ref} width={32} height={32} className="goal-art" role="img" aria-label={`Garden stage: ${stage}`} />;
+    plot(c, 15, 28, stage, visual);
+  }, [stage, visual]);
+  return <canvas ref={ref} width={32} height={32} className="goal-art" role="img" aria-label={`Garden plot (${visual}), stage: ${stage}`} />;
 }
 
 export function GoalsPage() {
@@ -95,7 +104,7 @@ function GoalCard({ g }: { g: Goal }) {
   }
   return (
     <div className="panel goal-card" data-testid="goal-card">
-      <GoalArt stage={g.stage} />
+      <GoalArt stage={g.stage} visual={g.visual ?? 'bloom'} />
       <div className="stack" style={{ gap: 10, minWidth: 0 }}>
         <div className="spread" style={{ alignItems: 'flex-start' }}>
           <div>
@@ -109,6 +118,14 @@ function GoalCard({ g }: { g: Goal }) {
           </div>
           <span className={`tag ${g.stage === 'complete' ? 'gold' : 'mint'}`}>{g.stage === 'complete' ? '✓ complete' : g.stage}</span>
         </div>
+        {g.overEarmarked && (
+          <div className="notice coral" role="alert" data-testid="over-earmarked">
+            <span>!</span>
+            <span>
+              {g.accountName} now holds less than the total earmarked for goals. Nothing was changed automatically — release some earmarks or add money to the account so goals reflect what you actually hold.
+            </span>
+          </div>
+        )}
         <div>
           <div className="spread num" style={{ fontSize: 14 }}>
             <span>
@@ -133,6 +150,25 @@ function GoalCard({ g }: { g: Goal }) {
           <button type="button" className="btn sm" disabled={busy || g.allocated === 0} onClick={() => move('withdraw')}>
             Release
           </button>
+          <label className="sr-only" htmlFor={`theme-${g.id}`}>
+            Garden theme for {g.name}
+          </label>
+          <select
+            id={`theme-${g.id}`}
+            className="input"
+            style={{ width: 'auto', height: 28, fontSize: 12 }}
+            value={g.theme ?? 'auto'}
+            onChange={async (e) => {
+              await api.patch(`/api/goals/${g.id}`, { theme: e.target.value });
+              invalidate();
+            }}
+          >
+            {THEMES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
           <button type="button" className="btn sm ghost" onClick={() => setShowHistory(!showHistory)} aria-expanded={showHistory}>
             History ({g.movements.length})
           </button>
@@ -159,6 +195,7 @@ function NewGoal({ assets }: { assets: Account[] }) {
   const [target, setTarget] = useState('');
   const [deadline, setDeadline] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [theme, setTheme] = useState<Goal['theme']>('auto');
   const [busy, setBusy] = useState(false);
   const cur = assets.find((a) => a.id === accountId)?.currency ?? 'INR';
   async function submit(e: FormEvent) {
@@ -167,7 +204,7 @@ function NewGoal({ assets }: { assets: Account[] }) {
     if (err) return toast({ kind: 'error', title: 'Check the target', body: err });
     setBusy(true);
     try {
-      await api.post('/api/goals', { name, target: target.trim(), deadline: deadline || null, accountId: accountId || null });
+      await api.post('/api/goals', { name, target: target.trim(), deadline: deadline || null, accountId: accountId || null, theme });
       toast({ kind: 'success', title: `Goal “${name}” planted` });
       setName('');
       setTarget('');
@@ -200,6 +237,16 @@ function NewGoal({ assets }: { assets: Account[] }) {
           {assets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Garden plot</span>
+        <select className="input" value={theme} onChange={(e) => setTheme(e.target.value as Goal['theme'])}>
+          {THEMES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
             </option>
           ))}
         </select>
